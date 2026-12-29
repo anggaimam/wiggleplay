@@ -125,11 +125,10 @@ final class Shaders {
             + "    vec2 m = uMotion * 0.125;\n"
             + "    float soft = length(uMotion) * 1.4;\n"
             + "    vec4 s;\n"
-            // the full picture takes five samples along the movement; the light one takes a single softened sample
+            // the full picture takes two samples along the movement; the light one takes a single softened sample
             + "    if (uRich > 0.5) {\n"
-            + "      s = (texture2D(uRoad, vRoad.xy, soft) + texture2D(uRoad, vRoad.xy + m * 0.25, soft)\n"
-            + "          + texture2D(uRoad, vRoad.xy + m * 0.5, soft) + texture2D(uRoad, vRoad.xy + m * 0.75, soft)\n"
-            + "          + texture2D(uRoad, vRoad.xy + m, soft)) * 0.2;\n"
+            + "      s = (texture2D(uRoad, vRoad.xy + m * 0.25, soft * 1.2)\n"
+            + "          + texture2D(uRoad, vRoad.xy + m * 0.75, soft * 1.2)) * 0.5;\n"
             + "    } else {\n"
             + "      s = texture2D(uRoad, vRoad.xy + m * 0.5, soft * 1.5);\n"
             + "    }\n"

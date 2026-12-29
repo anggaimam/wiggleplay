@@ -53,8 +53,8 @@ public final class RaceGlView extends GLSurfaceView {
     }
 
     /**
-     * Creates the view (hidden). With {@code high} the surface asks for 8-bit colour, 24-bit depth and 4x multisampling
-     * (falling back to 2x, then none, then the old RGB565 chain); the choice is made once, when the surface is created.
+     * Creates the view (hidden). With {@code high} the surface asks for 8-bit colour, 24-bit depth and 2x multisampling
+     * (falling back to none, then the old RGB565 chain); the choice is made once, when the surface is created.
      * @param context any context
      * @param high true when the Picture setting is not Low
      */
@@ -533,7 +533,7 @@ public final class RaceGlView extends GLSurfaceView {
     }
 
     /**
-     * Picks the surface format. In HIGH: 8-bit colour with 24-bit depth and 4x, then 2x, then no multisampling; when none of
+     * Picks the surface format. In HIGH: 8-bit colour with 24-bit depth and 2x, then no multisampling; when none of
      * those is offered (or in LOW) it takes RGB565 with 16-bit depth, and otherwise the closest configuration. The
      * result is written to the speed meter.
      */
@@ -585,7 +585,7 @@ public final class RaceGlView extends GLSurfaceView {
         @Override
         public EGLConfig chooseConfig(EGL10 egl, EGLDisplay display) {
             if (high) {
-                int[] tries = {4, 2, 0};
+                int[] tries = {2, 0};   // 2x: 4x cost too much on the TV
                 for (int want : tries) {
                     EGLConfig[] list = offered(egl, display, spec(8, 8, 8, 0, 24, want));
                     for (EGLConfig c : list) {
