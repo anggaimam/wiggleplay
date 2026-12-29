@@ -19,7 +19,7 @@ import java.nio.charset.StandardCharsets;
 
 public class MeshDataTest {
 
-    /** Writes the .mesh format the same way tools/glb_to_mesh.py does (the Java side of the round trip). */
+    /** Writes the .mesh format the same way tools/mint_to_mesh.py does (the Java side of the round trip). */
     static byte[] write(MeshData m, int version, String magic) {
         ByteArrayOutputStream bo = new ByteArrayOutputStream();
         ByteBuffer h = ByteBuffer.allocate(9).order(ByteOrder.LITTLE_ENDIAN);
@@ -142,15 +142,19 @@ public class MeshDataTest {
         near("truck-mud-lo", 6222);
         near("truck-overland", 21723);
         near("truck-overland-lo", 10650);
+        near("truck-cargo", 19033);
+        near("truck-cargo-lo", 8441);
+        near("truck-fixer", 19837);
+        near("truck-fixer-lo", 6311);
     }
 
     @Test
     public void everyTruckHasTheSixNamedPartsWithWheelsInTheirCorners() throws IOException {
         String[] names = {"truck-baja", "truck-baja-lo", "truck-mud", "truck-mud-lo", "truck-overland", "truck-overland-lo",
-                "vehicle-truck-purple"};
+                "truck-cargo", "truck-cargo-lo", "truck-fixer", "truck-fixer-lo"};
         for (String n : names) {
             MeshData t = load(n);
-            assertEquals(n, 6, t.parts.length);
+            assertEquals(n, n.startsWith("truck-cargo") ? 8 : 6, t.parts.length);
             for (String part : new String[] {"underside", "body"}) assertTrue(n + " " + part, t.partIndex(part) >= 0);
             for (String end : new String[] {"front", "back"}) {
                 for (String side : new String[] {"left", "right"}) {

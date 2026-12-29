@@ -76,7 +76,7 @@ public final class ProfileLogic {
     }
 
     /** Turbo Trucks truck colours in the order the Truck button cycles them (T-32), and the default. */
-    public static final String[] RACE_TRUCKS = {"yellow", "red", "green", "purple"};
+    public static final String[] RACE_TRUCKS = {"yellow", "red", "green", "purple", "white"};
     public static final String DEFAULT_RACE_TRUCK = "yellow";
     /** The default Turbo Trucks track (T-32). */
     public static final String DEFAULT_RACE_TRACK = "desert";
@@ -107,7 +107,7 @@ public final class ProfileLogic {
     /**
      * Checks a saved truck colour.
      * @param o the saved value (anything, even null)
-     * @return "yellow", "red", "green" or "purple"; anything else becomes "yellow"
+     * @return "yellow", "red", "green", "purple" or "white"; anything else becomes "yellow"
      */
     public static String cleanRaceTruck(Object o) {
         if (o instanceof String) {
@@ -128,7 +128,7 @@ public final class ProfileLogic {
     /**
      * The position of a truck colour in {@link #RACE_TRUCKS}.
      * @param cur a saved colour (anything, even null)
-     * @return 0 (yellow), 1 (red), 2 (green) or 3 (purple)
+     * @return 0 (yellow), 1 (red), 2 (green), 3 (purple) or 4 (white)
      */
     public static int raceTruckIndex(Object cur) {
         String c = cleanRaceTruck(cur);

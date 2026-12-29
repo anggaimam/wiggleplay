@@ -116,7 +116,8 @@ public class ProfileLogicTest {
         assertEquals("red", ProfileLogic.nextRaceTruck("yellow"));
         assertEquals("green", ProfileLogic.nextRaceTruck("red"));
         assertEquals("purple", ProfileLogic.nextRaceTruck("green"));
-        assertEquals("yellow", ProfileLogic.nextRaceTruck("purple"));
+        assertEquals("white", ProfileLogic.nextRaceTruck("purple"));
+        assertEquals("yellow", ProfileLogic.nextRaceTruck("white"));
         assertEquals("red", ProfileLogic.nextRaceTruck("junk"));   // junk counts as yellow
     }
 

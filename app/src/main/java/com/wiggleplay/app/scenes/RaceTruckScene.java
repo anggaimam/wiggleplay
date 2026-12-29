@@ -44,7 +44,8 @@ public final class RaceTruckScene implements Scene {
     private static final int WALL = 0xFF262B33, FLOOR = 0xFF1B1F25, FLOOR_RGB = 0x1B1F25;
     private static final float SLIDE_SECONDS = 0.5f, AUTO_START_SECONDS = 120f;
     private static final String[] PART_NAMES = {"underside", "body", "wheel-front-left", "wheel-front-right",
-            "wheel-back-left", "wheel-back-right"};
+            "wheel-back-left", "wheel-back-right",
+            "wheel-mid-left", "wheel-mid-right"};   // the last two: only the six-wheeled lorry
     private static final String PICS = "truckpick_";
 
     private final TileMenu.Env env;
@@ -65,9 +66,9 @@ public final class RaceTruckScene implements Scene {
 
     // 3D
     private final RenderList list = new RenderList(200);
-    private final int[] meshId = new int[4];
-    private final MeshData[] meshData = new MeshData[4];
-    private final int[][] partIdx = new int[4][6];
+    private final int[] meshId = new int[TruckPaints.MESH.length];
+    private final MeshData[] meshData = new MeshData[TruckPaints.MESH.length];
+    private final int[][] partIdx = new int[TruckPaints.MESH.length][8];
     private int ringId = -1, padId = -1, dotId = -1, shadowId = -1;
     private final float[] mT = new float[16], mR = new float[16], mA = new float[16], mB = new float[16], mC = new float[16],
             mBase = new float[16];
@@ -104,7 +105,7 @@ public final class RaceTruckScene implements Scene {
         int own = env.profile != null ? ProfileLogic.raceTruckIndex(env.profile.raceTruck()) : 0;
         truck[0] = own;
         paint[0] = env.profile != null ? env.profile.racePaint() : 0;
-        truck[1] = (own + 1) % 4;
+        truck[1] = (own + 1) % TruckPaints.MESH.length;
         paint[1] = 0;
         for (int p = 0; p < 2; p++) {
             oldTruck[p] = truck[p];
@@ -142,10 +143,10 @@ public final class RaceTruckScene implements Scene {
         env.say("Pick your truck");
 
         if (gl != null) {
-            for (int m = 0; m < 4; m++) {
+            for (int m = 0; m < TruckPaints.MESH.length; m++) {
                 meshId[m] = TruckPaints.load(gl, m, false);
                 meshData[m] = gl.meshData(meshId[m]);
-                for (int k = 0; k < 6; k++) partIdx[m][k] = meshData[m].partIndex(PART_NAMES[k]);
+                for (int k = 0; k < PART_NAMES.length; k++) partIdx[m][k] = meshData[m].partIndex(PART_NAMES[k]);
             }
             ringId = gl.addMesh("padRing", ProcMesh.disc(2.35f));
             padId = gl.addMesh("pad", ProcMesh.disc(2.2f));
@@ -408,7 +409,8 @@ public final class RaceTruckScene implements Scene {
         Mat4.multiply(mBase, mT, mR);
         MeshData md = meshData[m];
         int tint = TruckPaints.renderColour(paintJob, m);
-        for (int k = 0; k < 6; k++) {
+        for (int k = 0; k < PART_NAMES.length; k++) {
+            if (partIdx[m][k] < 0) continue;
             MeshData.Part part = md.parts[partIdx[m][k]];
             Mat4.translate(mA, part.translation[0], part.translation[1], part.translation[2]);
             Mat4.multiply(mB, mBase, mA);

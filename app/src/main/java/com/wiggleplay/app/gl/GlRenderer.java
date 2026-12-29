@@ -193,6 +193,16 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
     private float[] shadowSpheres = new float[0];
     private final ExtraProgram truckProgram = new ExtraProgram(TruckShader.VERTEX, TruckShader.FRAGMENT);
     private final ExtraProgram shadowProgram = new ExtraProgram(ShadowShader.VERTEX, ShadowShader.FRAGMENT);
+    private final ExtraProgram glowProgram = new ExtraProgram(GlowShader.VERTEX, GlowShader.FRAGMENT);
+    /** Static sunbeams, drawn last with additive blending, and their bounding spheres. */
+    private GlMesh[] beams = new GlMesh[0];
+    private float[] beamSpheres = new float[0];
+    private int roadTex, uRoad, uZenith, uWet, uMist, uMotion;
+    /** How wet the road is and how thick the mist, 0..1 (guarded by {@link #lock}). */
+    private float wet, mist;
+    /** Where each viewport's eye was a frame ago, and when: the motion blur follows the camera's speed. */
+    private final float[][] lastEye = new float[2][3];
+    private long lastFrame;
     private final java.util.HashMap<String, Integer> truckTextures = new java.util.HashMap<>();
     private float[] spheres = new float[0];
     /** The chunk group of each chunk ({@link RenderToggles#groupOf}); the debug switches skip groups. */
@@ -312,6 +322,19 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
         dist = new float[newChunks.length];
     }
 
+    void setBeams(GlMesh[] newBeams, float[] newSpheres) {
+        for (GlMesh m : beams) if (m != null) m.release();
+        beams = newBeams;
+        beamSpheres = newSpheres;
+    }
+
+    void setWeather(float newWet, float newMist) {
+        synchronized (lock) {
+            wet = newWet;
+            mist = newMist;
+        }
+    }
+
     void setShadows(GlMesh[] newShadows, float[] newSpheres) {
         for (GlMesh m : shadows) if (m != null) m.release();
         shadows = newShadows;
@@ -352,6 +375,13 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
         for (GlMesh m : shadows) if (m != null) m.release();
         shadows = new GlMesh[0];
         shadowSpheres = new float[0];
+        for (GlMesh m : beams) if (m != null) m.release();
+        beams = new GlMesh[0];
+        beamSpheres = new float[0];
+        glowProgram.delete();
+        if (roadTex != 0) GLES20.glDeleteTextures(1, new int[] {roadTex}, 0);
+        roadTex = 0;
+        setWeather(0f, 0f);
         for (Integer t : truckTextures.values()) GLES20.glDeleteTextures(1, new int[] {t}, 0);
         truckTextures.clear();
         truckProgram.delete();
@@ -396,6 +426,9 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
         truckTextures.clear();
         truckProgram.forget();
         shadowProgram.forget();
+        glowProgram.forget();
+        for (GlMesh m : beams) if (m != null) m.invalidate();
+        roadTex = 0;
     }
 
     @Override
@@ -422,12 +455,16 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
         for (GlMesh m : shadows) if (m != null && !m.isUploaded()) m.upload();
         truckProgram.build();
         shadowProgram.build();
+        glowProgram.build();
+        for (GlMesh m : beams) if (m != null && !m.isUploaded()) m.upload();
+        ensureRoad();
         for (GlMesh m : meshes) if (m != null && m.kind == GlMesh.TRUCK) ensureTruckTexture(m.texture);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture);
 
         int sky, fog, nv;
         float fn, ff, cullDist;
         float sx, sy, sz;
+        float wetNow, mistNow;
         float lsr, lsg, lsb, lgr, lgg, lgb, lur, lug, lub;
         RenderList list;
         synchronized (lock) {
@@ -442,6 +479,8 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
             fn = fogNear;
             ff = fogFar;
             cullDist = chunkCull;
+            wetNow = wet;
+            mistNow = mist;
             nv = viewports;
             for (int v = 0; v < 2; v++) {
                 System.arraycopy(camEye[v], 0, snapEye[v], 0, 3);
@@ -461,6 +500,13 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, detailTex);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glUniform1i(uDetail, 1);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE2);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, roadTex);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glUniform1i(uRoad, 2);
+        GLES20.glUniform3f(uZenith, sr, sg, sb);
+        float seconds = lastFrame == 0L ? 0f : (t0 - lastFrame) * 1e-9f;
+        lastFrame = t0;
         RenderToggles tg = toggles;
         boolean skyOff = tg != null && tg.isOff(RenderToggles.SKY);
         boolean detail = detailTex != 0 && !(tg != null && tg.isOff(RenderToggles.DETAIL));
@@ -499,6 +545,24 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
             Mat4.multiply(vp, proj, view);
             frustum.set(vp);
             GLES20.glUniform3f(uEye, eye[0], eye[1], eye[2]);
+            // the ground the camera covers in a 1/20 s shutter; a jump (new race, respawn) is not motion
+            float mx = 0f, mz = 0f;
+            if (seconds > 0f && seconds < 0.2f) {
+                float dx0 = eye[0] - lastEye[v][0], dz0 = eye[2] - lastEye[v][2];
+                if (dx0 * dx0 + dz0 * dz0 < 16f) {
+                    mx = dx0 / seconds * 0.05f;
+                    mz = dz0 / seconds * 0.05f;
+                    float len = (float) Math.sqrt(mx * mx + mz * mz);
+                    if (len > 1.2f) {
+                        mx *= 1.2f / len;
+                        mz *= 1.2f / len;
+                    }
+                }
+            }
+            System.arraycopy(eye, 0, lastEye[v], 0, 3);
+            GLES20.glUniform2f(uMotion, detail ? mx : 0f, detail ? mz : 0f);
+            GLES20.glUniform1f(uWet, detail ? wetNow : 0f);
+            GLES20.glUniform1f(uMist, mistNow);
 
             // the sky dome: unlit, no fog, no depth, centred on the eye, drawn before everything else
             if (!skyOff && skyMesh != null && skyMesh.isUploaded()) {
@@ -626,6 +690,12 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
                 }
             }
             GLES20.glDisable(GLES20.GL_BLEND);
+            if (glowProgram.id != 0 && beams.length > 0) {
+                int[] n = drawBeams(eye, fn, ff, lur, lug, lub);
+                tris += n[0];
+                draws += n[1];
+                GLES20.glUseProgram(program);
+            }
             GLES20.glDepthMask(true);
             GLES20.glUniform1f(uDetailOn, 0f);
             if (fogOff) { // the next viewport draws its static chunks with the normal fog
@@ -683,6 +753,53 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
         GLES20.glDisable(GLES20.GL_BLEND);
         GLES20.glDepthMask(true);
         return shadowCount;
+    }
+
+    /** The sunbeams of one viewport: light added over the picture, no depth writes. */
+    private int[] drawBeams(float[] eye, float fn, float ff, float r, float g, float b) {
+        ExtraProgram p = glowProgram;
+        shadowCount[0] = 0;
+        shadowCount[1] = 0;
+        GLES20.glUseProgram(p.id);
+        GLES20.glUniform3f(p.uEye, eye[0], eye[1], eye[2]);
+        GLES20.glUniform1f(p.uFogNear, fn);
+        GLES20.glUniform1f(p.uFogFar, ff);
+        GLES20.glUniform3f(p.uSunColor, r, g, b);
+        GLES20.glUniformMatrix4fv(p.uMvp, 1, false, vp, 0);
+        GLES20.glUniformMatrix4fv(p.uModel, 1, false, IDENTITY, 0);
+        GLES20.glEnable(GLES20.GL_BLEND);
+        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE);
+        GLES20.glDepthMask(false);
+        setCull(false);
+        for (int c = 0; c < beams.length; c++) {
+            int s = c * 4;
+            if (beams[c] == null || !beams[c].isUploaded()) continue;
+            if (!frustum.sphereVisible(beamSpheres[s], beamSpheres[s + 1], beamSpheres[s + 2], beamSpheres[s + 3])) continue;
+            float dx = beamSpheres[s] - eye[0], dz = beamSpheres[s + 2] - eye[2];
+            float lim = ff + beamSpheres[s + 3];
+            if (dx * dx + dz * dz > lim * lim) continue;
+            shadowCount[0] += beams[c].draw(0, aPos, aNormal, aUv);
+            shadowCount[1]++;
+        }
+        GLES20.glDisable(GLES20.GL_BLEND);
+        return shadowCount;
+    }
+
+    /** The road surface picture on the graphics chip: repeating, with mipmaps. */
+    private void ensureRoad() {
+        if (roadTex != 0) return;
+        byte[] rgba = RoadSurface.rgba();
+        java.nio.ByteBuffer px = java.nio.ByteBuffer.allocateDirect(rgba.length);
+        px.put(rgba).position(0);
+        int[] t = new int[1];
+        GLES20.glGenTextures(1, t, 0);
+        roadTex = t[0];
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, roadTex);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_NEAREST);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, RoadSurface.SIZE, RoadSurface.SIZE, 0, GLES20.GL_RGBA,
+                GLES20.GL_UNSIGNED_BYTE, px);
+        GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D);
     }
 
     /** One part of a textured truck ({@code model} already set); switches to the truck program and back. */
@@ -870,6 +987,11 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
         uUnlit = GLES20.glGetUniformLocation(p, "uUnlit");
         uDetailOn = GLES20.glGetUniformLocation(p, "uDetailOn");
         uDetail = GLES20.glGetUniformLocation(p, "uDetail");
+        uRoad = GLES20.glGetUniformLocation(p, "uRoad");
+        uZenith = GLES20.glGetUniformLocation(p, "uZenith");
+        uWet = GLES20.glGetUniformLocation(p, "uWet");
+        uMist = GLES20.glGetUniformLocation(p, "uMist");
+        uMotion = GLES20.glGetUniformLocation(p, "uMotion");
         GLES20.glUseProgram(p);
         GLES20.glEnableVertexAttribArray(aPos);
         GLES20.glEnableVertexAttribArray(aNormal);

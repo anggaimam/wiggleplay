@@ -18,5 +18,5 @@ The models were decimated and re-textured (rods: re-coloured with the game palet
 
 Wiggle Play, Turbo Trucks
 
-- Splash, Rusty and Sandy trucks: "Baja Trophy Truck", "Mud Bogging Truck" and "Overland Expedition Truck" from mint.gg, CC0 1.0. Converted by `tools/mint_to_mesh.py` (textures resized to 1024, lighter copies for distance).
-- Grape truck, engine and road sounds: Kenney's Starter Kit Racing (assets CC0).
+- Splash, Rusty, Sandy, Hauler and Fixer trucks: "Baja Trophy Truck", "Mud Bogging Truck", "Overland Expedition Truck", "Cargo Lorry" and "Utility Service Truck" from mint.gg, CC0 1.0. Converted by `tools/mint_to_mesh.py` (textures resized to 1024, lighter copies for distance).
+- Engine and road sounds: Kenney's Starter Kit Racing (assets CC0).

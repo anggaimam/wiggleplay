@@ -323,6 +323,24 @@ public final class RaceGlView extends GLSurfaceView {
     }
 
     /**
+     * Uploads the sunbeams made by {@link #prepareStatic} (they replace any earlier ones) and sets the weather.
+     * @param p the prepared chunks, or null for none
+     * @param wet how wet the road is, 0..1
+     * @param mist how thick the low mist is, 0..1
+     */
+    public void commitWeather(PreparedStatic p, final float wet, final float mist) {
+        final GlMesh[] cm = p != null ? p.meshes : new GlMesh[0];
+        final float[] sph = p != null ? p.spheres : new float[0];
+        queueEvent(new Runnable() {
+            @Override
+            public void run() {
+                renderer.setBeams(cm, sph);
+                renderer.setWeather(wet, mist);
+            }
+        });
+    }
+
+    /**
      * Uploads the static soft shadows made by {@link #prepareStatic} (they replace any earlier ones).
      * @param p the prepared chunks, or null for none
      */

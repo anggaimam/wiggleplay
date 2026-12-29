@@ -11,10 +11,10 @@ import android.graphics.RectF;
  * of its body vertices): yellow {@code #FFCF60}, red {@code #FA6B41}, green {@code #399C71}, purple {@code #A072E3}. Plain painting only.
  */
 public final class TruckSwatchArt {
-    /** Body colours in the order of {@code ProfileLogic.RACE_TRUCKS}: yellow, red, green, purple (RGB). */
-    public static final int[] BODY = {0xFFCF60, 0xFA6B41, 0x399C71, 0xA072E3};
+    /** Body colours in the order of {@code ProfileLogic.RACE_TRUCKS}: Splash, Rusty, Sandy, Hauler, Fixer (RGB). */
+    public static final int[] BODY = {0x2F8FD0, 0xD83A32, 0xD9B36C, 0x2F6FA8, 0xE8E8E4};
     /** Names in the same order. */
-    public static final String[] NAMES = {"yellow", "red", "green", "purple"};
+    public static final String[] NAMES = {"yellow", "red", "green", "purple", "white"};
 
     private static final int INK = 0xFF2F3A45, GLASS = 0xFFBDC6EE, TYRE = 0xFF3D3D44, HUB = 0xFFC1C1D8;
 

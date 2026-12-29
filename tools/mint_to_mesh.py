@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Converts the Mint (mint.gg, CC0 1.0) drivable truck GLBs into .mesh files and one texture each.
+"""Converts the Mint (mint.gg, CC0 1.0) truck GLBs into .mesh files and one texture each.
 
-Usage:  python3 tools/mint_to_mesh.py <folder with the three Mint GLBs>
+Usage:  python3 tools/mint_to_mesh.py <folder with the five Mint GLBs>
 
 Writes app/src/main/assets/race/meshes/truck-<name>.mesh (full detail), truck-<name>-lo.mesh (for distant trucks) and
 app/src/main/assets/race/tex/truck-<name>.png. The PNG's alpha is a material mask read by gl/TruckShader:
@@ -26,7 +26,15 @@ TRUCKS = [
     ("baja", "baja-trophy", 2.9, (195, 235), 0.45, 0.20),
     ("mud", "mud-bogging", 2.7, (340, 16), 0.55, 0.20),
     ("overland", "overland-expedition", 2.9, (22, 55), 0.18, 0.40),
+    ("cargo", "cargo-lorry", 3.0, (185, 240), 0.40, 0.15),
+    ("fixer", "utility-service", 2.9, None, 0.16, 0.55),     # white paint: saturation below 0.16
 ]
+# The single-mesh models: wheel circles read off the side view, in model units:
+# (radius, height of the axles, |x| of the wheels' inner face, {axle name: z})
+CUT = {
+    "cargo": (0.168, -0.323, 0.205, {"front": 0.565, "mid": -0.311, "back": -0.622}),
+    "fixer": (0.162, -0.280, 0.215, {"front": 0.620, "back": -0.489}),
+}
 WHEELS = {"FrontLeftWheel": "wheel-front-left", "FrontRightWheel": "wheel-front-right",
           "RearLeftWheel": "wheel-back-left", "RearRightWheel": "wheel-back-right"}
 TEX_SIZE = 1024
@@ -93,6 +101,25 @@ def parts_of(j, data):
     return out
 
 
+def cut_wheels(src, name):
+    """Splits a one-piece truck into body and wheels, and stands it on the ground."""
+    radius, axle_y, inner, axles = CUT[name]
+    (pos, nor, uv, idx), = src.values()
+    tri = idx.reshape(-1, 3)
+    taken = np.zeros(len(tri), bool)
+    out = {}
+    for axle, z in axles.items():
+        for side, sign in (("left", 1.0), ("right", -1.0)):
+            inside = (pos[:, 0] * sign > inner) & (np.hypot(pos[:, 1] - axle_y, pos[:, 2] - z) <= radius)
+            mine = inside[tri].all(axis=1) & ~taken
+            assert mine.sum() > 100, (name, axle, side, int(mine.sum()))
+            taken |= mine
+            out["wheel-%s-%s" % (axle, side)] = compact(pos, nor, uv, tri[mine].ravel())
+    out["body"] = compact(pos, nor, uv, tri[~taken].ravel())
+    ground = axle_y - radius + 0.008
+    return {k: (p - (0, ground, 0), n, t, i) for k, (p, n, t, i) in out.items()}
+
+
 def compact(pos, nor, uv, idx):
     used, inverse = np.unique(idx, return_inverse=True)
     return pos[used], nor[used], uv[used], inverse.astype(np.uint32)
@@ -134,9 +161,12 @@ def texture(j, data, hue, min_s, min_v):
     rgb = np.asarray(base, np.float32) / 255
     hsv = np.asarray(base.convert("HSV"), np.float32) / 255
     h = hsv[..., 0] * 360
-    lo, hi = hue
-    in_hue = (h >= lo) & (h <= hi) if lo <= hi else (h >= lo) | (h <= hi)
-    paint = in_hue & (hsv[..., 1] >= min_s) & (hsv[..., 2] >= min_v)
+    if hue is None:
+        paint = (hsv[..., 1] < min_s) & (hsv[..., 2] >= min_v)
+    else:
+        lo, hi = hue
+        in_hue = (h >= lo) & (h <= hi) if lo <= hi else (h >= lo) | (h <= hi)
+        paint = in_hue & (hsv[..., 1] >= min_s) & (hsv[..., 2] >= min_v)
     r = np.asarray(rough, np.float32)[..., 1] / 255
     gloss = np.clip((0.95 - r) / 0.5, 0.0, 1.0)
     gloss = np.where(paint, np.maximum(gloss, 0.8), gloss)
@@ -158,6 +188,8 @@ def main():
         (path,) = glob.glob(os.path.join(sys.argv[1], "*%s*.glb" % frag))
         j, data = read(path)
         src = parts_of(j, data)
+        if name in CUT:
+            src = cut_wheels(src, name)
         allpos = np.concatenate([p[0] for p in src.values()])
         scale = length / (allpos[:, 2].max() - allpos[:, 2].min())
         for suffix, ratio in (("", 1.0), ("-lo", LO_RATIO)):
@@ -167,9 +199,9 @@ def main():
                           np.zeros((3, 2)), np.zeros(3, np.uint32)))
             for node, (pos, nor, uv, idx) in src.items():
                 pos = pos * scale
-                part = WHEELS.get(node, "body")
+                part = node if node.startswith("wheel-") else WHEELS.get(node, "body")
                 centre = np.zeros(3)
-                if node in WHEELS:
+                if part != "body":
                     centre = (pos.max(axis=0) + pos.min(axis=0)) / 2
                     pos = pos - centre
                 if ratio < 1:

@@ -48,7 +48,8 @@ public final class RaceScene implements Scene {
 
     private static final String GAME_ID = "race";
     private static final String[] PART_NAMES = {"underside", "body", "wheel-front-left", "wheel-front-right",
-            "wheel-back-left", "wheel-back-right"};
+            "wheel-back-left", "wheel-back-right",
+            "wheel-mid-left", "wheel-mid-right"};   // the last two: only the six-wheeled lorry
     private static final int P_FL = 2, P_FR = 3;
     /** Ground grid: 140 units (past the far plane 60 in every direction), 14 x 14 cells of 10 (392 triangles). */
     private static final float GROUND_SIZE = 140f;
@@ -110,7 +111,7 @@ public final class RaceScene implements Scene {
     private final int[] truckLoId = new int[4];
     private int sunShadowId;
     private float sunYaw, sunX, sunZ;
-    private final int[][] partIdx = new int[4][6];
+    private final int[][] partIdx = new int[4][8];
     private final MeshData[] truckData = new MeshData[4];
     private int groundId, shadowId, coinId, starId, nitroId, magnetId, sparkleId = -1;
     /** T-30b: the lakes of the track and the sparkles on them (8 per lake: x, z, phase); empty on LOW. */
@@ -214,11 +215,11 @@ public final class RaceScene implements Scene {
             // T-34: the Pick Your Truck screen passes each player's truck and paint; the scenery trucks follow player 1's model
             int mine = pickTruck[0];
             for (int t = 0; t < 4; t++) {
-                int model = t < np ? pickTruck[t] : (mine + t) % 4;
+                int model = t < np ? pickTruck[t] : (mine + t) % TruckPaints.MESH.length;
                 truckId[t] = TruckPaints.load(gl, model, false);
                 truckLoId[t] = TruckPaints.load(gl, model, true);
                 truckData[t] = gl.meshData(truckId[t]);
-                for (int p = 0; p < 6; p++) partIdx[t][p] = truckData[t].partIndex(PART_NAMES[p]);
+                for (int p = 0; p < PART_NAMES.length; p++) partIdx[t][p] = truckData[t].partIndex(PART_NAMES[p]);
             }
             // T-29: the theme decides sky, fog, sun, ground, road colours, ground patches and the backdrop rings
             theme = Themes.byId(TrackChoice.def().themeId);
@@ -627,7 +628,8 @@ public final class RaceScene implements Scene {
         final List<MeshData> rings = new ArrayList<>();
         MeshData sky;
         byte[] detail;
-        RaceGlView.PreparedStatic chunks, shadows;
+        RaceGlView.PreparedStatic chunks, shadows, beams;
+        float wet, mist;
         int ms;
         Lakes lakes = Lakes.NONE;
         boolean low;
@@ -736,6 +738,17 @@ public final class RaceScene implements Scene {
             PropShadows.build(terrain, instances, w.library, shadowPlacements);
             w.shadows = RaceGlView.prepareStatic(shadowPlacements, w.library, CHUNK_CELLS, false);
         }
+        // round 2: how wet the road is and how thick the low mist is; space has neither
+        boolean space = theme == Themes.SPACE;
+        w.wet = space ? 0f : theme == Themes.CITY ? 1f : theme == Themes.ROCKIES ? 0.85f : 0.7f;
+        w.mist = space ? 0f : theme == Themes.ROCKIES ? 0.6f : theme == Themes.CITY ? 0.5f : 0.4f;
+        if (!space && !low && theme.hasSky()) {
+            float[] toSun = SkyDome.sunDirection(theme);
+            float flat = (float) Math.sqrt(toSun[0] * toSun[0] + toSun[2] * toSun[2]);
+            List<StaticBatcher.Placement> beamPlacements = new ArrayList<>();
+            SunBeams.build(layout, toSun[0] / flat, toSun[2] / flat, toSun[1] / flat, w.library, beamPlacements);
+            w.beams = RaceGlView.prepareStatic(beamPlacements, w.library, CHUNK_CELLS, false);
+        }
         int n = 0;
         for (int i = 0; i < theme.rings.length && n < 4; i++) {
             if (low && !theme.rings[i].low) continue;
@@ -789,6 +802,7 @@ public final class RaceScene implements Scene {
         gl.setFogColor(theme.horizon);
         gl.commitStatic(w.chunks);
         gl.commitShadows(w.shadows);
+        gl.commitWeather(w.beams, w.wet, w.mist);
         buildMs = w.ms;
         buildNoteT = BUILD_NOTE_SECONDS;
         worldReady = true;
@@ -994,7 +1008,8 @@ public final class RaceScene implements Scene {
 
     private void addTruckParts(int t, int mesh, float spin, float frontYaw, int vm) {
         MeshData md = truckData[t];
-        for (int p = 0; p < 6; p++) {
+        for (int p = 0; p < PART_NAMES.length; p++) {
+            if (partIdx[t][p] < 0) continue;
             MeshData.Part part = md.parts[partIdx[t][p]];
             Mat4.translate(mA, part.translation[0], part.translation[1], part.translation[2]);
             Mat4.multiply(mB, mTruck, mA);

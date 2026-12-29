@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * A 3D model made of one or more parts, read from the small {@code .mesh} format written by
- * {@code tools/glb_to_mesh.py}. Plain Java (no Android classes) so it can be tested on the JVM.
+ * {@code tools/mint_to_mesh.py}. Plain Java (no Android classes) so it can be tested on the JVM.
  *
  * <p>Vertices stay in each part's local space; the part's node transform (translation, rotation as a
  * quaternion x,y,z,w, scale) is kept separately so a wheel can spin about its own centre.

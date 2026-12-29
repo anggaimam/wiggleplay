@@ -258,6 +258,11 @@ public final class TrackSpline implements TrackPath {
         return minRadius;
     }
 
+    /** @return the length of one lap in metres */
+    public float length() {
+        return lapLength;
+    }
+
     /**
      * A point on the centre line.
      * @param s distance along the lap from the start line; any value, it wraps

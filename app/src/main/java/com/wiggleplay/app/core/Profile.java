@@ -226,7 +226,7 @@ public final class Profile {
 
     /**
      * The Turbo Trucks truck colour (T-32).
-     * @return "yellow", "red", "green" or "purple" (default "yellow")
+     * @return "yellow", "red", "green", "purple" or "white" (default "yellow")
      */
     public String raceTruck() {
         return ProfileLogic.cleanRaceTruck(prefs.getAll().get(K_RACE_TRUCK));
