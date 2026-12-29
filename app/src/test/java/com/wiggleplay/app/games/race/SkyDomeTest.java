@@ -115,7 +115,7 @@ public class SkyDomeTest {
         assertEquals(d[0], sx / l, 0.03f);
         assertEquals(d[1], sy / l, 0.03f);
         assertEquals(d[2], sz / l, 0.03f);
-        assertTrue("the sun is above the horizon", T.sunElevationDeg() > 30f && T.sunElevationDeg() < 80f);
+        assertEquals("the low warm sun", 14f, T.sunElevationDeg(), 0.5f);
         assertEquals(0xFFF6DD, pal.rgb(sun));
     }
 
