@@ -142,6 +142,7 @@ public class RaceTwoPlayerTest {
         assertEquals(0, RaceLogic.timeBonus(200f, 100f));
         assertTrue(RaceLogic.timeBonus(100f, 100f) < 40 && RaceLogic.timeBonus(100f, 100f) > 0);
         assertEquals(TruckPaints.RGB.length, TruckPaints.NAMES.length);
-        assertEquals(4, TruckPaints.TRUCK_NAMES.length);
+        assertEquals(5, TruckPaints.TRUCK_NAMES.length);
+        assertEquals(TruckPaints.MESH.length, com.wiggleplay.app.core.ProfileLogic.RACE_TRUCKS.length);
     }
 }
