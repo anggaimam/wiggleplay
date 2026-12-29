@@ -55,7 +55,7 @@ final class Shaders {
             + "  else if (blk > 20.5 && blk < 26.5) { q = 2.0; strength = 0.8; scale = 0.25; }\n"
             + "  if (uDetailOn > 1.5) { q = 0.0; strength = 1.2; scale = 0.25; }\n"
             + "  vDet = vec3(mod(q, 2.0) * 0.5, floor(q * 0.5) * 0.5, uDetailOn > 0.5 ? strength : 0.0);\n"
-            + // the height is added so walls get grain too, not streaks
+            // the height is added so walls get grain too, not streaks
             + "  vDetUv = (world.xz + world.yy) * scale;\n"
             + "  gl_Position = uMvp * vec4(aPos, 1.0);\n"
             + "}\n";
