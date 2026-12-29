@@ -188,6 +188,12 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
     private int uMvp, uModel, uSunDir, uEye, uFogNear, uFogFar, uTex, uFlat, uColor, uSrc, uFogColor, uAlpha;
     private GlMesh[] meshes = new GlMesh[0];
     private GlMesh[] chunks = new GlMesh[0];
+    /** Static soft shadows, drawn after the chunks with multiply blending, and their bounding spheres. */
+    private GlMesh[] shadows = new GlMesh[0];
+    private float[] shadowSpheres = new float[0];
+    private final ExtraProgram truckProgram = new ExtraProgram(TruckShader.VERTEX, TruckShader.FRAGMENT);
+    private final ExtraProgram shadowProgram = new ExtraProgram(ShadowShader.VERTEX, ShadowShader.FRAGMENT);
+    private final java.util.HashMap<String, Integer> truckTextures = new java.util.HashMap<>();
     private float[] spheres = new float[0];
     /** The chunk group of each chunk ({@link RenderToggles#groupOf}); the debug switches skip groups. */
     private int[] chunkGroup = new int[0];
@@ -306,6 +312,12 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
         dist = new float[newChunks.length];
     }
 
+    void setShadows(GlMesh[] newShadows, float[] newSpheres) {
+        for (GlMesh m : shadows) if (m != null) m.release();
+        shadows = newShadows;
+        shadowSpheres = newSpheres;
+    }
+
     /**
      * Sets the swatches painted into the colormap (GL thread). When the texture is already uploaded it is thrown away and
      * uploaded again with the swatches at the next frame; after a lost context the swatches are painted again.
@@ -337,6 +349,13 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
     void releaseGl() {
         for (GlMesh m : meshes) if (m != null) m.release();
         for (GlMesh m : chunks) if (m != null) m.release();
+        for (GlMesh m : shadows) if (m != null) m.release();
+        shadows = new GlMesh[0];
+        shadowSpheres = new float[0];
+        for (Integer t : truckTextures.values()) GLES20.glDeleteTextures(1, new int[] {t}, 0);
+        truckTextures.clear();
+        truckProgram.delete();
+        shadowProgram.delete();
         meshes = new GlMesh[0];
         chunks = new GlMesh[0];
         spheres = new float[0];
@@ -373,6 +392,10 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
         if (skyMesh != null) skyMesh.invalidate();
         for (GlMesh m : meshes) if (m != null) m.invalidate();
         for (GlMesh m : chunks) if (m != null) m.invalidate();
+        for (GlMesh m : shadows) if (m != null) m.invalidate();
+        truckTextures.clear();
+        truckProgram.forget();
+        shadowProgram.forget();
     }
 
     @Override
@@ -396,6 +419,11 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
         if (skyMesh != null && !skyMesh.isUploaded()) skyMesh.upload();
         for (GlMesh m : meshes) if (m != null && !m.isUploaded()) m.upload();
         for (GlMesh m : chunks) if (m != null && !m.isUploaded()) m.upload();
+        for (GlMesh m : shadows) if (m != null && !m.isUploaded()) m.upload();
+        truckProgram.build();
+        shadowProgram.build();
+        for (GlMesh m : meshes) if (m != null && m.kind == GlMesh.TRUCK) ensureTruckTexture(m.texture);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture);
 
         int sky, fog, nv;
         float fn, ff, cullDist;
@@ -530,8 +558,15 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
                 draws++;
             }
 
-            // dynamic items: opaque first, then the translucent flat ones
             int bit = 1 << v;
+            if (shadowProgram.id != 0) {
+                int[] n = drawShadows(list, count, bit, eye, fn, ff, cullDist);
+                tris += n[0];
+                draws += n[1];
+                GLES20.glUseProgram(program);
+            }
+
+            // dynamic items: opaque first, then the translucent flat ones
             boolean fogOff = false;
             for (int pass = 0; pass < 2; pass++) {
                 boolean alphaPass = pass == 1;
@@ -549,7 +584,15 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
                     int id = list.meshId(i);
                     if (id < 0 || id >= meshes.length) continue;
                     GlMesh m = meshes[id];
-                    if (m == null || !m.isUploaded()) continue;
+                    if (m == null || !m.isUploaded() || m.kind == GlMesh.SHADOW) continue;
+                    if (m.kind == GlMesh.TRUCK) {
+                        if (truckProgram.id == 0) continue;
+                        System.arraycopy(list.models(), list.modelOffset(i), model, 0, 16);
+                        tris += drawTruck(m, list.part(i), color, eye, fn, ff, sx, sy, sz, lsr, lsg, lsb, lgr, lgg, lgb,
+                                lur, lug, lub, sr, sg, sb, fr, fgr, fb);
+                        draws++;
+                        continue;
+                    }
                     boolean nf = list.noFog(i);
                     if (nf != fogOff) {
                         fogOff = nf;
@@ -592,6 +635,186 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
         }
         long now = System.nanoTime();
         stats.frameDone(now, now - t0, tris, draws);
+    }
+
+    private final int[] shadowCount = new int[2];
+
+    /** The static and the moving soft shadows of one viewport: multiply blending, no depth writes. */
+    private int[] drawShadows(RenderList list, int count, int bit, float[] eye, float fn, float ff, float cullDist) {
+        ExtraProgram p = shadowProgram;
+        shadowCount[0] = 0;
+        shadowCount[1] = 0;
+        GLES20.glUseProgram(p.id);
+        GLES20.glUniform3f(p.uEye, eye[0], eye[1], eye[2]);
+        GLES20.glUniform1f(p.uFogNear, fn);
+        GLES20.glUniform1f(p.uFogFar, ff);
+        GLES20.glEnable(GLES20.GL_BLEND);
+        GLES20.glBlendFunc(GLES20.GL_DST_COLOR, GLES20.GL_ZERO);
+        GLES20.glDepthMask(false);
+        GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL);
+        GLES20.glPolygonOffset(-1f, -4f);
+        setCull(false);
+        GLES20.glUniformMatrix4fv(p.uMvp, 1, false, vp, 0);
+        GLES20.glUniformMatrix4fv(p.uModel, 1, false, IDENTITY, 0);
+        for (int c = 0; c < shadows.length; c++) {
+            int s = c * 4;
+            if (shadows[c] == null || !shadows[c].isUploaded()) continue;
+            if (!frustum.sphereVisible(shadowSpheres[s], shadowSpheres[s + 1], shadowSpheres[s + 2], shadowSpheres[s + 3])) continue;
+            float dx = shadowSpheres[s] - eye[0], dz = shadowSpheres[s + 2] - eye[2];
+            float lim = (cullDist > 0f ? Math.min(cullDist, ff) : ff) + shadowSpheres[s + 3];
+            if (dx * dx + dz * dz > lim * lim) continue;
+            shadowCount[0] += shadows[c].draw(0, aPos, aNormal, aUv);
+            shadowCount[1]++;
+        }
+        for (int i = 0; i < count; i++) {
+            if ((list.viewportMask(i) & bit) == 0) continue;
+            int id = list.meshId(i);
+            if (id < 0 || id >= meshes.length) continue;
+            GlMesh m = meshes[id];
+            if (m == null || !m.isUploaded() || m.kind != GlMesh.SHADOW) continue;
+            System.arraycopy(list.models(), list.modelOffset(i), model, 0, 16);
+            Mat4.multiply(mvp, vp, model);
+            GLES20.glUniformMatrix4fv(p.uMvp, 1, false, mvp, 0);
+            GLES20.glUniformMatrix4fv(p.uModel, 1, false, model, 0);
+            shadowCount[0] += m.draw(list.part(i), aPos, aNormal, aUv);
+            shadowCount[1]++;
+        }
+        GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL);
+        GLES20.glDisable(GLES20.GL_BLEND);
+        GLES20.glDepthMask(true);
+        return shadowCount;
+    }
+
+    /** One part of a textured truck ({@code model} already set); switches to the truck program and back. */
+    private int drawTruck(GlMesh m, int part, int color, float[] eye, float fn, float ff, float sx, float sy, float sz,
+            float lsr, float lsg, float lsb, float lgr, float lgg, float lgb, float lur, float lug, float lub,
+            float zr, float zg, float zb, float fr, float fg, float fb) {
+        Integer tex = truckTextures.get(m.texture);
+        if (tex == null) return 0;
+        ExtraProgram p = truckProgram;
+        GLES20.glUseProgram(p.id);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex);
+        GLES20.glUniform1i(p.uTex, 0);
+        GLES20.glUniform3f(p.uEye, eye[0], eye[1], eye[2]);
+        GLES20.glUniform1f(p.uFogNear, fn);
+        GLES20.glUniform1f(p.uFogFar, ff);
+        GLES20.glUniform3f(p.uSunDir, sx, sy, sz);
+        GLES20.glUniform3f(p.uSunColor, lur, lug, lub);
+        GLES20.glUniform3f(p.uSkyAmb, lsr, lsg, lsb);
+        GLES20.glUniform3f(p.uGroundAmb, lgr, lgg, lgb);
+        GLES20.glUniform3f(p.uZenith, zr, zg, zb);
+        GLES20.glUniform3f(p.uFogColor, fr, fg, fb);
+        boolean painted = (color >>> 24) != 0;
+        GLES20.glUniform4f(p.uPaint, ((color >> 16) & 0xFF) / 255f, ((color >> 8) & 0xFF) / 255f, (color & 0xFF) / 255f,
+                painted ? 1f : 0f);
+        GLES20.glUniform1f(p.uRef, m.paintRef);
+        Mat4.multiply(mvp, vp, model);
+        GLES20.glUniformMatrix4fv(p.uMvp, 1, false, mvp, 0);
+        GLES20.glUniformMatrix4fv(p.uModel, 1, false, model, 0);
+        setCull(!m.doubleSided());
+        int tris = m.draw(part, aPos, aNormal, aUv);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture);
+        GLES20.glUseProgram(program);
+        return tris;
+    }
+
+    /**
+     * A truck texture with mipmaps. The bytes are uploaded as they are (not premultiplied), because the alpha is a
+     * material mask and must not change the colours.
+     */
+    private void ensureTruckTexture(String path) {
+        if (path == null || truckTextures.containsKey(path)) return;
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inScaled = false;
+        o.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        o.inPremultiplied = false;
+        try (InputStream in = context.getAssets().open(path)) {
+            Bitmap b = BitmapFactory.decodeStream(in, null, o);
+            if (b == null) {
+                Log.e(TAG, path + " could not be decoded");
+                return;
+            }
+            java.nio.ByteBuffer px = java.nio.ByteBuffer.allocateDirect(b.getByteCount());
+            b.copyPixelsToBuffer(px);
+            px.position(0);
+            int[] t = new int[1];
+            GLES20.glGenTextures(1, t, 0);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, t[0]);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_NEAREST);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, b.getWidth(), b.getHeight(), 0, GLES20.GL_RGBA,
+                    GLES20.GL_UNSIGNED_BYTE, px);
+            GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D);
+            truckTextures.put(path, t[0]);
+            b.recycle();
+        } catch (IOException e) {
+            Log.e(TAG, path + " could not be read: " + e.getMessage());
+        }
+    }
+
+    /** A second shader program with the same attribute slots as the main one (so the enabled arrays are shared). */
+    private final class ExtraProgram {
+        private final String vertex, fragment;
+        int id, uMvp, uModel, uEye, uFogNear, uFogFar, uTex, uSunDir, uSunColor, uSkyAmb, uGroundAmb, uZenith, uFogColor,
+                uPaint, uRef;
+        private boolean failed;
+
+        ExtraProgram(String vertex, String fragment) {
+            this.vertex = vertex;
+            this.fragment = fragment;
+        }
+
+        void build() {
+            if (id != 0 || failed) return;
+            int vs = compile(GLES20.GL_VERTEX_SHADER, vertex);
+            int fs = compile(GLES20.GL_FRAGMENT_SHADER, fragment);
+            if (vs == 0 || fs == 0) {
+                failed = true;
+                return;
+            }
+            int p = GLES20.glCreateProgram();
+            GLES20.glAttachShader(p, vs);
+            GLES20.glAttachShader(p, fs);
+            GLES20.glBindAttribLocation(p, aPos, "aPos");
+            GLES20.glBindAttribLocation(p, aNormal, "aNormal");
+            GLES20.glBindAttribLocation(p, aUv, "aUv");
+            GLES20.glLinkProgram(p);
+            int[] ok = new int[1];
+            GLES20.glGetProgramiv(p, GLES20.GL_LINK_STATUS, ok, 0);
+            GLES20.glDeleteShader(vs);
+            GLES20.glDeleteShader(fs);
+            if (ok[0] == 0) {
+                Log.e(TAG, "Shader link failed: " + GLES20.glGetProgramInfoLog(p));
+                GLES20.glDeleteProgram(p);
+                failed = true;
+                return;
+            }
+            id = p;
+            uMvp = GLES20.glGetUniformLocation(p, "uMvp");
+            uModel = GLES20.glGetUniformLocation(p, "uModel");
+            uEye = GLES20.glGetUniformLocation(p, "uEye");
+            uFogNear = GLES20.glGetUniformLocation(p, "uFogNear");
+            uFogFar = GLES20.glGetUniformLocation(p, "uFogFar");
+            uTex = GLES20.glGetUniformLocation(p, "uTex");
+            uSunDir = GLES20.glGetUniformLocation(p, "uSunDir");
+            uSunColor = GLES20.glGetUniformLocation(p, "uSunColor");
+            uSkyAmb = GLES20.glGetUniformLocation(p, "uSkyAmb");
+            uGroundAmb = GLES20.glGetUniformLocation(p, "uGroundAmb");
+            uZenith = GLES20.glGetUniformLocation(p, "uZenith");
+            uFogColor = GLES20.glGetUniformLocation(p, "uFogColor");
+            uPaint = GLES20.glGetUniformLocation(p, "uPaint");
+            uRef = GLES20.glGetUniformLocation(p, "uRef");
+        }
+
+        void forget() {
+            id = 0;
+            failed = false;
+        }
+
+        void delete() {
+            if (id != 0) GLES20.glDeleteProgram(id);
+            forget();
+        }
     }
 
     private void setCull(boolean on) {

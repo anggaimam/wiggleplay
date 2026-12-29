@@ -14,6 +14,7 @@ import com.wiggleplay.app.gl.MeshData;
 import com.wiggleplay.app.gl.PaletteSwatches;
 import com.wiggleplay.app.gl.ProcMesh;
 import com.wiggleplay.app.gl.RaceGlView;
+import com.wiggleplay.app.gl.SoftShadow;
 import com.wiggleplay.app.gl.RenderList;
 import com.wiggleplay.app.gl.StaticBatcher;
 import com.wiggleplay.app.games.common.Hud;
@@ -46,8 +47,6 @@ import java.util.List;
 public final class RaceScene implements Scene {
 
     private static final String GAME_ID = "race";
-    private static final String[] TRUCK_MESH = {"vehicle-truck-yellow", "vehicle-truck-red",
-            "vehicle-truck-green", "vehicle-truck-purple"};
     private static final String[] PART_NAMES = {"underside", "body", "wheel-front-left", "wheel-front-right",
             "wheel-back-left", "wheel-back-right"};
     private static final int P_FL = 2, P_FR = 3;
@@ -107,6 +106,10 @@ public final class RaceScene implements Scene {
     private final float[] smp = new float[3], smp2 = new float[3];
 
     private final int[] truckId = new int[4];
+    /** The same trucks with fewer triangles, for trucks farther from the camera. */
+    private final int[] truckLoId = new int[4];
+    private int sunShadowId;
+    private float sunYaw, sunX, sunZ;
     private final int[][] partIdx = new int[4][6];
     private final MeshData[] truckData = new MeshData[4];
     private int groundId, shadowId, coinId, starId, nitroId, magnetId, sparkleId = -1;
@@ -195,9 +198,9 @@ public final class RaceScene implements Scene {
         if (env.profile != null) TrackChoice.load(env.profile.raceTrack(), env.profile.raceReversed());   // T-32: the saved track screen choice
         layout = TrackSpline.build(TrackChoice.def(), TrackChoice.reversed(), raceLevel);
         if (gl != null) {
-            gl.loadMeshes(TRUCK_MESH[0], TRUCK_MESH[1], TRUCK_MESH[2], TRUCK_MESH[3]);
             groundId = -1;
-            shadowId = gl.addMesh("shadow", ProcMesh.disc(1.2f));
+            shadowId = gl.addShadowMesh("truckShadow", SoftShadow.ellipse(1.05f, 1.8f, 1f));
+            sunShadowId = gl.addShadowMesh("truckSunShadow", SoftShadow.ellipse(0.95f, 2.6f, 0.75f));
             dustId = gl.addMesh("dust", ProcMesh.disc(1f));
             for (int i = 0; i < 8; i++) dustPool[i * 4 + 2] = DUST_SECONDS;
             for (int i = 0; i < 6; i++) sprayPool[i * 4 + 2] = SPRAY_SECONDS;
@@ -211,7 +214,9 @@ public final class RaceScene implements Scene {
             // T-34: the Pick Your Truck screen passes each player's truck and paint; the scenery trucks follow player 1's model
             int mine = pickTruck[0];
             for (int t = 0; t < 4; t++) {
-                truckId[t] = gl.meshId(TRUCK_MESH[t < np ? pickTruck[t] : (mine + t) % 4]);
+                int model = t < np ? pickTruck[t] : (mine + t) % 4;
+                truckId[t] = TruckPaints.load(gl, model, false);
+                truckLoId[t] = TruckPaints.load(gl, model, true);
                 truckData[t] = gl.meshData(truckId[t]);
                 for (int p = 0; p < 6; p++) partIdx[t][p] = truckData[t].partIndex(PART_NAMES[p]);
             }
@@ -229,6 +234,10 @@ public final class RaceScene implements Scene {
             gl.setFogColor(theme.horizon);
             gl.setFog(theme.fogNear, theme.fogFar);
             gl.setSunDir(theme.sunDir[0], theme.sunDir[1], theme.sunDir[2]);
+            float flat = (float) Math.sqrt(theme.sunDir[0] * theme.sunDir[0] + theme.sunDir[2] * theme.sunDir[2]);
+            sunX = theme.sunDir[0] / flat;   // the way the light travels over the ground: shadows point this way
+            sunZ = theme.sunDir[2] / flat;
+            sunYaw = (float) Math.atan2(sunX, sunZ);
             gl.setViewports(np);
             gl.setChunkCullDistance(np == 2 ? 45f : 0f);   // T-24: 45 m per viewport
             // R1: the rest of the world (road, patches, props, rings, sky dome, detail texture) is built on a worker thread
@@ -618,7 +627,7 @@ public final class RaceScene implements Scene {
         final List<MeshData> rings = new ArrayList<>();
         MeshData sky;
         byte[] detail;
-        RaceGlView.PreparedStatic chunks;
+        RaceGlView.PreparedStatic chunks, shadows;
         int ms;
         Lakes lakes = Lakes.NONE;
         boolean low;
@@ -722,7 +731,11 @@ public final class RaceScene implements Scene {
         }
         List<PropScatter.Instance> instances = new ArrayList<>();
         PropScatter.scatter(forward, theme, seed, tierB, w.placements, terrain, instances);
-        if (terrain != null) PropShadows.build(terrain, pal, theme.terrainSwatch(0), instances, w.library, w.placements);
+        if (terrain != null) {
+            List<StaticBatcher.Placement> shadowPlacements = new ArrayList<>();
+            PropShadows.build(terrain, instances, w.library, shadowPlacements);
+            w.shadows = RaceGlView.prepareStatic(shadowPlacements, w.library, CHUNK_CELLS, false);
+        }
         int n = 0;
         for (int i = 0; i < theme.rings.length && n < 4; i++) {
             if (low && !theme.rings[i].low) continue;
@@ -775,6 +788,7 @@ public final class RaceScene implements Scene {
         gl.setLight(theme.look.skyAmb, theme.look.groundAmb, theme.look.sunColor);
         gl.setFogColor(theme.horizon);
         gl.commitStatic(w.chunks);
+        gl.commitShadows(w.shadows);
         buildMs = w.ms;
         buildNoteT = BUILD_NOTE_SECONDS;
         worldReady = true;
@@ -963,6 +977,22 @@ public final class RaceScene implements Scene {
         Mat4.multiply(mB, mA, mR);
         Mat4.rotX(mR, -pitch);
         Mat4.multiply(mTruck, mB, mR);
+        // a player's own viewport gets the detailed truck; scenery trucks and the other viewport get the lighter one
+        int near = t < np ? vm & (np == 1 ? 1 : 1 << t) : 0;
+        if (near != 0) addTruckParts(t, truckId[t], spin, frontYaw, near);
+        if ((vm & ~near) != 0) addTruckParts(t, truckLoId[t], spin, frontYaw, vm & ~near);
+        // contact shadow under the truck, and the long one the low sun casts
+        Mat4.translate(mT, x, 0.045f, z);
+        Mat4.rotY(mR, yaw);
+        Mat4.multiply(mA, mT, mR);
+        list.add(shadowId, 0, mA, 0, false, vm);
+        Mat4.translate(mT, x + sunX * 2.1f, 0.05f, z + sunZ * 2.1f);
+        Mat4.rotY(mR, sunYaw);
+        Mat4.multiply(mA, mT, mR);
+        list.add(sunShadowId, 0, mA, 0, false, vm);
+    }
+
+    private void addTruckParts(int t, int mesh, float spin, float frontYaw, int vm) {
         MeshData md = truckData[t];
         for (int p = 0; p < 6; p++) {
             MeshData.Part part = md.parts[partIdx[t][p]];
@@ -976,13 +1006,11 @@ public final class RaceScene implements Scene {
             if (p >= P_FL) {
                 Mat4.rotX(mR, spin);
                 Mat4.multiply(mC, mB, mR);
-                list.add(truckId[t], partIdx[t][p], mC, 0, false, vm);
+                list.add(mesh, partIdx[t][p], mC, 0, false, vm);
             } else {
-                list.add(truckId[t], partIdx[t][p], mB, t < np && p == 1 ? TruckPaints.renderColour(pickPaint[t], pickTruck[t]) : 0, false, vm);   // T-34: paint
+                list.add(mesh, partIdx[t][p], mB, t < np && p == 1 ? TruckPaints.renderColour(pickPaint[t], pickTruck[t]) : 0, false, vm);   // T-34: paint
             }
         }
-        Mat4.translate(mA, x, 0.06f, z);
-        list.add(shadowId, 0, mA, SHADOW, true, vm);
     }
 
     private static float angleDiff(float to, float from) {

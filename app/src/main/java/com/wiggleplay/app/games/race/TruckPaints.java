@@ -1,5 +1,7 @@
 package com.wiggleplay.app.games.race;
 
+import com.wiggleplay.app.gl.RaceGlView;
+
 /**
  * The preset paint jobs of the Pick Your Truck screen (T-34): one colour each for the body and accessories (the whole
  * model except the wheels). Paint 0 is the truck as it comes, with its own colours.
@@ -7,8 +9,10 @@ package com.wiggleplay.app.games.race;
 public final class TruckPaints {
 
     /** The truck models, in the order of {@code ProfileLogic.RACE_TRUCKS}: the meshes, then the names shown. */
-    public static final String[] MESH = {"vehicle-truck-yellow", "vehicle-truck-red", "vehicle-truck-green", "vehicle-truck-purple"};
-    public static final String[] TRUCK_NAMES = {"Sunny", "Rusty", "Leafy", "Grape"};
+    public static final String[] MESH = {"truck-baja", "truck-mud", "truck-overland", "vehicle-truck-purple"};
+    public static final String[] TRUCK_NAMES = {"Splash", "Rusty", "Sandy", "Grape"};
+    /** Brightness of the body paint in each textured truck's texture (printed by tools/mint_to_mesh.py). */
+    private static final float[] PAINT_REF = {0.64f, 0.71f, 0.71f};
 
     /** Names of the paint jobs; the first is the truck's own colours. */
     public static final String[] NAMES = {"Factory", "Sky blue", "Hot pink", "Lime", "Fire red", "Snow white"};
@@ -18,6 +22,22 @@ public final class TruckPaints {
     private static final int TINT = 0x01000000;
 
     private TruckPaints() { }
+
+    /**
+     * Loads a truck model. The first three are the textured trucks, each with a lighter copy for distance; the fourth is the
+     * old toy truck.
+     * @param gl the 3D view
+     * @param truck the truck number 0..3
+     * @param far true for the lighter copy
+     * @return the mesh id
+     */
+    public static int load(RaceGlView gl, int truck, boolean far) {
+        if (truck >= PAINT_REF.length) {
+            gl.loadMeshes(MESH[truck]);
+            return gl.meshId(MESH[truck]);
+        }
+        return gl.loadTruck(MESH[truck] + (far ? "-lo" : ""), "race/tex/" + MESH[truck] + ".png", PAINT_REF[truck]);
+    }
 
     /**
      * The colour value to give the render list for a paint job on the body and accessories.

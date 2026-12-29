@@ -15,3 +15,8 @@ Wiggle Play, Gone Fishing: fishing rods
 - "Hand With Gloves" (https://skfb.ly/oKGYC) by JUST is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
 
 The models were decimated and re-textured (rods: re-coloured with the game palette, the reel crank split off to turn) for the game. Trees: "Low-Poly Tree Collection 01" (CGTrader, royalty free); see LICENSES/fishing-assets.txt.
+
+Wiggle Play, Turbo Trucks
+
+- Splash, Rusty and Sandy trucks: "Baja Trophy Truck", "Mud Bogging Truck" and "Overland Expedition Truck" from mint.gg, CC0 1.0. Converted by `tools/mint_to_mesh.py` (textures resized to 1024, lighter copies for distance).
+- Grape truck, engine and road sounds: Kenney's Starter Kit Racing (assets CC0).

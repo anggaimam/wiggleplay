@@ -25,7 +25,7 @@ public class PropShadowsTest {
             PropScatter.scatter(t, T, def.id.hashCode(), true, pl, te, inst);
             LinkedHashMap<String, MeshData> lib = new LinkedHashMap<>();
             List<StaticBatcher.Placement> out = new ArrayList<>();
-            int tris = PropShadows.build(te, pal, T.terrainSwatch(0), inst, lib, out);
+            int tris = PropShadows.build(te, inst, lib, out);
             assertTrue(def.id + " has shadows", tris > 0 && out.size() == lib.size());
             float[] sun = te.sunToward();
             for (MeshData m : lib.values()) {

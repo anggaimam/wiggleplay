@@ -136,27 +136,32 @@ public class MeshDataTest {
 
     @Test
     public void committedMeshesHaveTheExpectedTriangleCounts() throws IOException {
-        near("vehicle-truck-yellow", 989);
+        near("truck-baja", 21643);
+        near("truck-baja-lo", 6907);
+        near("truck-mud", 18717);
+        near("truck-mud-lo", 6222);
+        near("truck-overland", 21723);
+        near("truck-overland-lo", 10650);
     }
 
     @Test
-    public void truckHasTheSixNamedPartsAtTheMeasuredPlaces() throws IOException {
-        MeshData t = load("vehicle-truck-yellow");
-        assertTrue(t.doubleSided);
-        assertEquals(6, t.parts.length);
-        int w = t.partIndex("wheel-front-left");
-        assertTrue(w >= 0);
-        assertArrayEquals(new float[] {0.55f, 0.3f, 0.857f}, t.parts[w].translation, 1e-3f);
-        assertArrayEquals(new float[] {0, 0.4f, 0}, t.parts[t.partIndex("body")].translation, 1e-3f);
-        assertArrayEquals(new float[] {0, 0, 0, 1}, t.parts[w].rotation, 1e-6f);
-        for (String n : new String[] {"underside", "wheel-front-right", "wheel-back-left", "wheel-back-right"}) {
-            assertTrue(n, t.partIndex(n) >= 0);
+    public void everyTruckHasTheSixNamedPartsWithWheelsInTheirCorners() throws IOException {
+        String[] names = {"truck-baja", "truck-baja-lo", "truck-mud", "truck-mud-lo", "truck-overland", "truck-overland-lo",
+                "vehicle-truck-purple"};
+        for (String n : names) {
+            MeshData t = load(n);
+            assertEquals(n, 6, t.parts.length);
+            for (String part : new String[] {"underside", "body"}) assertTrue(n + " " + part, t.partIndex(part) >= 0);
+            for (String end : new String[] {"front", "back"}) {
+                for (String side : new String[] {"left", "right"}) {
+                    int w = t.partIndex("wheel-" + end + "-" + side);
+                    assertTrue(n, w >= 0);
+                    float[] at = t.parts[w].translation;
+                    assertTrue(n + " " + side, side.equals("left") ? at[0] > 0 : at[0] < 0);
+                    assertTrue(n + " " + end, end.equals("front") ? at[2] > 0 : at[2] < 0);
+                    assertTrue(n, at[1] > 0.2f);
+                }
+            }
         }
-    }
-
-    @Test
-    public void allFourTrucksLoad() throws IOException {
-        String[] names = {"vehicle-truck-yellow", "vehicle-truck-red", "vehicle-truck-green", "vehicle-truck-purple"};
-        for (String n : names) assertTrue(n, load(n).triangleCount() > 0);
     }
 }

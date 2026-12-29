@@ -182,7 +182,7 @@ public class PropScatterTest {
             List<PropScatter.Instance> inst = new ArrayList<>();
             PropScatter.scatter(t, T, def.id.hashCode(), true, all, terrain, inst);
             java.util.LinkedHashMap<String, MeshData> shadowLib = new java.util.LinkedHashMap<>();
-            PropShadows.build(terrain, pal, T.terrainSwatch(0), inst, shadowLib, all);
+            PropShadows.build(terrain, inst, shadowLib, all);
             lib.putAll(shadowLib);
             List<StaticBatcher.Chunk> chunks = StaticBatcher.build(all, new StaticBatcher.MeshLibrary() {
                 @Override

@@ -12,7 +12,7 @@ public final class Themes {
             0x37966D, 0x37966D, 0x37966D, 0, 0f, 0f, RoadStyle.MEADOW, new Theme.Ring[0], 0, Theme.SLICK_NONE);
 
     /** Desert Dunes: pale blue sky, cream haze, sand, dune and mesa rings. */
-    public static final Theme DESERT = new Theme("desert", 0xA9D6EA, 0xF3E2C3, 30f, 55f, new float[] {-0.30f, -0.85f, -0.43f},
+    public static final Theme DESERT = new Theme("desert", 0xA9D6EA, 0xF3E2C3, 30f, 55f, new float[] {-0.555f, -0.242f, -0.796f},
             0xE9C98B, 0xDDB36F, 0xF2DCA8, 40, 4f, 12f,
             new RoadStyle(0x5A5E65, 0xD9534F, 0xF3EBDD, 0xCFC6BA, 0xE89A4C, 0x2F3A45, 0xF3EBDD, 0xF3EBDD, 0xE89A4C, 0),
             new Theme.Ring[] {
@@ -37,9 +37,10 @@ public final class Themes {
                             new int[] {0xB89B5E, 0xE7D49A}),
                     new Theme.PropRule(PropMeshes.PEBBLES, 10f, 7.0f, 15f, 0.1f, 0.8f, 1.3f, true,
                             new int[] {0x9C7B5C, 0xD4B391})},
+            // visual pass: the sun sits 14 degrees above the horizon (long shadows), so the sky light is stronger
             // T-29R R1: warm sun, bluish sky light from above, sandy bounce light from below; sky dome, grain tiles
-            new Theme.Look(Theme.Look.scaled(0x9DB8C6, 0.62f), Theme.Look.scaled(0xD9B98A, 0.50f),
-                    Theme.Look.scaled(0xFFE9C4, 0.62f), 0x6FAFD6, 0xFFF6DD,
+            new Theme.Look(Theme.Look.scaled(0x9DB8C6, 0.80f), Theme.Look.scaled(0xD9B98A, 0.58f),
+                    Theme.Look.scaled(0xFFC47E, 0.80f), 0x6FAFD6, 0xFFF6DD,
                     new int[] {DetailTexture.SAND, DetailTexture.ASPHALT, DetailTexture.GRAVEL, DetailTexture.CONCRETE},
                     // T-29R R2: dunes up to 4.5 m, ridges across a wind blowing along 20 degrees, sand ramp, packed shoulder
                     new Terrain.Profile(20f, 4.5f, 36f, 0.3f, 0xCDA66B, 0xF2D9A6, 0xA88A63, 0xC7A97E)));
@@ -48,7 +49,7 @@ public final class Themes {
      * City Lights (T-30a): hazy blue sky, light grey pavement, a raised sidewalk, park grass in patches, row buildings, towers and street
      * furniture, two skyline rings. The ground is flat within 30 m of the road.
      */
-    public static final Theme CITY = new Theme("city", 0x5F9ED1, 0xDCE6EE, 22f, 52f, new float[] {-0.45f, -0.80f, -0.40f},
+    public static final Theme CITY = new Theme("city", 0x5F9ED1, 0xDCE6EE, 22f, 52f, new float[] {-0.725f, -0.242f, -0.645f},
             0x9EA3A6, 0x9EA3A6, 0x4F8A45, 0, 0f, 0f,
             new RoadStyle(0x4E535B, 0xC9453C, 0xF3EBDD, 0x8E959B, 0xE2E6E8, 0x2F3A45, 0xF3EBDD, 0xF3EBDD, 0x5B8DB8, 0xC9A44A,
                     0x8E959B, 0xE2E6E8, 0xC9A44A, 0xF2D27A),
@@ -82,8 +83,8 @@ public final class Themes {
                     new Theme.PropRule(PropMeshes.FLOWER_PLANTER, 2f, 8.5f, 11f, 0.8f, 1f, 1f, true,
                             new int[] {0x9A968E, 0xCFCBC2, 0xB5473D, 0xF2A0A0})},
             // warm sun, cool sky light, concrete bounce; sky dome; grain: concrete ground, asphalt road, gravel (rings, brick), concrete
-            new Theme.Look(Theme.Look.scaled(0xA9BFD0, 0.62f), Theme.Look.scaled(0xB9B4AA, 0.48f),
-                    Theme.Look.scaled(0xFFF3E0, 0.60f), 0x5F9ED1, 0xFFF6E6,
+            new Theme.Look(Theme.Look.scaled(0xA9BFD0, 0.80f), Theme.Look.scaled(0xB9B4AA, 0.56f),
+                    Theme.Look.scaled(0xFFC98C, 0.76f), 0x5F9ED1, 0xFFF6E6,
                     new int[] {DetailTexture.CONCRETE, DetailTexture.ASPHALT, DetailTexture.GRAVEL, DetailTexture.CONCRETE},
                     // flat blocks to 30 m, then up to 0.6 m; sidewalk 6.4 to 9 m; park grass where the slow noise is above 0.62
                     new Terrain.Profile(20f, 0.6f, 60f, 0.05f, 0x9EA3A6, 0xCDD0CD, 0xB5B2AA, 0xDCD8CE, 30f, 45f, true, 0x4F8A45,
@@ -93,7 +94,7 @@ public final class Themes {
      * Rocky Lakes (T-30b): a mountain valley with four lakes, pine groves, aspens, boulders and rock outcrops on the steeper slopes, a
      * cabin, forested ridges and snow peaks behind. Hills rise to 8 m from 8 m away from the road; the shores are flat.
      */
-    public static final Theme ROCKIES = new Theme("rockies", 0x4F95D0, 0xE2F0F7, 28f, 55f, new float[] {-0.35f, -0.85f, -0.40f},
+    public static final Theme ROCKIES = new Theme("rockies", 0x4F95D0, 0xE2F0F7, 28f, 55f, new float[] {-0.639f, -0.242f, -0.730f},
             0x4E7F3C, 0x4E7F3C, 0x4E7F3C, 0, 0f, 0f,
             new RoadStyle(0x575B62, 0xC9453C, 0xF3EBDD, 0x8E959B, 0xE2E6E8, 0x2F3A45, 0xF3EBDD, 0xF3EBDD, 0xC9453C, 0, 0x8E959B,
                     0xE2E6E8, 0, 0),
@@ -121,8 +122,8 @@ public final class Themes {
                             new int[] {0x6E4E9A, 0xB494E0, 0xC9A12E, 0xF2D36B, 0x3E7A3A, 0x86B866}),
                     new Theme.PropRule(PropMeshes.GRASS, 20f, 7f, 25f, 0.3f, 0.8f, 1.4f, true, new int[] {0x557F3A, 0x9CC46A})},
             // cool sky light, green bounce from the valley floor, a warm sun; grain: grass ground, asphalt road, gravel, concrete (rock)
-            new Theme.Look(Theme.Look.scaled(0x9FC3DE, 0.62f), Theme.Look.scaled(0x8FAF7A, 0.45f),
-                    Theme.Look.scaled(0xFFF4DC, 0.62f), 0x4F95D0, 0xFFF6E6,
+            new Theme.Look(Theme.Look.scaled(0x9FC3DE, 0.80f), Theme.Look.scaled(0x8FAF7A, 0.52f),
+                    Theme.Look.scaled(0xFFCB8A, 0.78f), 0x4F95D0, 0xFFF6E6,
                     new int[] {DetailTexture.GRASS, DetailTexture.ASPHALT, DetailTexture.GRAVEL, DetailTexture.CONCRETE},
                     // smooth hills to 8 m (wavelength 65 m) from 8 m off the road; the extra ramps: water, lake edge band, shore, rock
                     new Terrain.Profile(20f, 8f, 65f, 0.4f, 0x4E7F3C, 0x93BF6A, 0x8C8576, 0xBDB6A6, 8f, 24f, false, 0, 0, 0f,

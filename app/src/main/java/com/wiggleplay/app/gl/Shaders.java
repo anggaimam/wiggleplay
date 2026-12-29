@@ -55,7 +55,8 @@ final class Shaders {
             + "  else if (blk > 20.5 && blk < 26.5) { q = 2.0; strength = 0.8; scale = 0.25; }\n"
             + "  if (uDetailOn > 1.5) { q = 0.0; strength = 1.2; scale = 0.25; }\n"
             + "  vDet = vec3(mod(q, 2.0) * 0.5, floor(q * 0.5) * 0.5, uDetailOn > 0.5 ? strength : 0.0);\n"
-            + "  vDetUv = world.xz * scale;\n"
+            + // the height is added so walls get grain too, not streaks
+            + "  vDetUv = (world.xz + world.yy) * scale;\n"
             + "  gl_Position = uMvp * vec4(aPos, 1.0);\n"
             + "}\n";
 
@@ -92,6 +93,9 @@ final class Shaders {
             + "  if (vDet.z > 0.001) {\n"
             + "    float d = texture2D(uDetail, vDet.xy + fract(vDetUv) * 0.496 + 0.002).r;\n"
             + "    base *= 1.0 + (d - 0.5) * vDet.z * (1.0 - vFog);\n"
+            // a second, much larger layer: broad patches of lighter and darker colour
+            + "    float b = texture2D(uDetail, vDet.xy + fract(vDetUv * 0.11) * 0.496 + 0.002, 1.0).r;\n"
+            + "    base *= 1.0 + (b - 0.5) * 0.55 * vDet.z * (1.0 - vFog);\n"
             + "  }\n"
             + "  vec3 col = mix(base * vLight, uFogColor, vFog);\n"
             + "  gl_FragColor = vec4(col, uAlpha);\n"

@@ -22,6 +22,13 @@ public final class GlMesh {
     private final int[] ibo;
     private boolean uploaded;
 
+    /** How the renderer draws a mesh: with the palette shader, the textured truck shader or the soft shadow shader. */
+    static final int PALETTE = 0, TRUCK = 1, SHADOW = 2;
+    int kind = PALETTE;
+    /** For {@link #TRUCK}: the texture's asset path and the brightness of its body paint (for repainting). */
+    String texture;
+    float paintRef = 1f;
+
     private GlMesh(float[][] vertices, short[][] indices, int[] vertexCounts, boolean doubleSided) {
         this.vertices = vertices;
         this.indices = indices;

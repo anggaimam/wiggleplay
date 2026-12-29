@@ -136,10 +136,17 @@ public final class RaceGlView extends GLSurfaceView {
     public int addMesh(String name, MeshData data) {
         Integer have = ids.get(name);
         if (have != null) return have;
+        return register(name, data, GlMesh.PALETTE, null, 1f);
+    }
+
+    private int register(String name, MeshData data, int kind, String texture, float paintRef) {
         final int id = datas.size();
         datas.add(data);
         ids.put(name, id);
         final GlMesh gm = GlMesh.of(data);
+        gm.kind = kind;
+        gm.texture = texture;
+        gm.paintRef = paintRef;
         queueEvent(new Runnable() {
             @Override
             public void run() {
@@ -147,6 +154,35 @@ public final class RaceGlView extends GLSurfaceView {
             }
         });
         return id;
+    }
+
+    /**
+     * Registers a soft shadow mesh (its {@code u} is the strength); it is drawn with multiply blending.
+     * @param name the name to find it by
+     * @param data the mesh
+     * @return the mesh id
+     */
+    public int addShadowMesh(String name, MeshData data) {
+        Integer have = ids.get(name);
+        if (have != null) return have;
+        return register(name, data, GlMesh.SHADOW, null, 1f);
+    }
+
+    /**
+     * Loads a textured truck model from {@code assets/race/meshes}; an already loaded name is skipped.
+     * @param name the mesh name, for example {@code truck-baja}
+     * @param texture the asset path of its texture
+     * @param paintRef the brightness of its body paint in that texture
+     * @return the mesh id
+     */
+    public int loadTruck(String name, String texture, float paintRef) {
+        Integer have = ids.get(name);
+        if (have != null) return have;
+        try (InputStream in = appContext.getAssets().open("race/meshes/" + name + ".mesh")) {
+            return register(name, MeshData.read(in), GlMesh.TRUCK, texture, paintRef);
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot load mesh " + name + ": " + e.getMessage(), e);
+        }
     }
 
     /**
@@ -284,6 +320,21 @@ public final class RaceGlView extends GLSurfaceView {
             grp[i] = groupOf.get(i);
         }
         return new PreparedStatic(cm, sph, grp, split);
+    }
+
+    /**
+     * Uploads the static soft shadows made by {@link #prepareStatic} (they replace any earlier ones).
+     * @param p the prepared chunks, or null for none
+     */
+    public void commitShadows(PreparedStatic p) {
+        final GlMesh[] cm = p != null ? p.meshes : new GlMesh[0];
+        final float[] sph = p != null ? p.spheres : new float[0];
+        queueEvent(new Runnable() {
+            @Override
+            public void run() {
+                renderer.setShadows(cm, sph);
+            }
+        });
     }
 
     /**

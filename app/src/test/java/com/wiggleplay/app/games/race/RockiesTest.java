@@ -293,7 +293,7 @@ public class RockiesTest {
         List<PropScatter.Instance> inst = new ArrayList<>();
         PropScatter.scatter(t, R, DEF.id.hashCode(), !low, new ArrayList<StaticBatcher.Placement>(), te, inst);
         for (PropScatter.Instance in : inst) tris += lib.get(PropMeshes.name(in.kind, in.variant)).triangleCount();
-        tris += PropShadows.build(te, pal, R.terrainSwatch(0), inst, new HashMap<String, MeshData>(), new ArrayList<StaticBatcher.Placement>());
+        tris += PropShadows.build(te, inst, new HashMap<String, MeshData>(), new ArrayList<StaticBatcher.Placement>());
         return tris;
     }
 

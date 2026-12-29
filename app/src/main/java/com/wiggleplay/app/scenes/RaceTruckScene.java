@@ -19,6 +19,7 @@ import com.wiggleplay.app.gl.MeshData;
 import com.wiggleplay.app.gl.ProcMesh;
 import com.wiggleplay.app.gl.RaceGlView;
 import com.wiggleplay.app.gl.RenderList;
+import com.wiggleplay.app.gl.SoftShadow;
 import com.wiggleplay.app.ui.RoundButton;
 import com.wiggleplay.app.core.Stage;
 import com.wiggleplay.app.ui.Theme;
@@ -141,16 +142,15 @@ public final class RaceTruckScene implements Scene {
         env.say("Pick your truck");
 
         if (gl != null) {
-            gl.loadMeshes(TruckPaints.MESH[0], TruckPaints.MESH[1], TruckPaints.MESH[2], TruckPaints.MESH[3]);
             for (int m = 0; m < 4; m++) {
-                meshId[m] = gl.meshId(TruckPaints.MESH[m]);
+                meshId[m] = TruckPaints.load(gl, m, false);
                 meshData[m] = gl.meshData(meshId[m]);
                 for (int k = 0; k < 6; k++) partIdx[m][k] = meshData[m].partIndex(PART_NAMES[k]);
             }
             ringId = gl.addMesh("padRing", ProcMesh.disc(2.35f));
             padId = gl.addMesh("pad", ProcMesh.disc(2.2f));
             dotId = gl.addMesh("padDot", ProcMesh.disc(0.14f, 10));
-            shadowId = gl.addMesh("padShadow", ProcMesh.disc(1.5f));
+            shadowId = gl.addShadowMesh("padShadow", SoftShadow.ellipse(1.4f, 1.9f, 1f));
             gl.toggles().reset();
             gl.setSky(FLOOR_RGB);
             gl.setFogColor(FLOOR_RGB);
@@ -420,7 +420,9 @@ public final class RaceTruckScene implements Scene {
                 list.add(meshId[m], partIdx[m][k], mB, k == 1 ? tint : 0, false, bit);
             }
         }
-        Mat4.translate(mA, ox, 0.05f, 0f);
-        list.add(shadowId, 0, mA, 0x59000000, true, bit);
+        Mat4.translate(mT, ox, 0.05f, 0f);
+        Mat4.rotY(mR, yaw);
+        Mat4.multiply(mA, mT, mR);
+        list.add(shadowId, 0, mA, 0, false, bit);
     }
 }
