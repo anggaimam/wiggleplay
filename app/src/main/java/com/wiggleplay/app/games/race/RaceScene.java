@@ -109,6 +109,7 @@ public final class RaceScene implements Scene {
     private final int[] truckId = new int[4];
     /** The same trucks with fewer triangles, for trucks farther from the camera. */
     private final int[] truckLoId = new int[4];
+    private final int[] truckMidId = new int[4];
     private int sunShadowId;
     private float sunYaw, sunX, sunZ;
     private final int[][] partIdx = new int[4][8];
@@ -218,6 +219,7 @@ public final class RaceScene implements Scene {
                 int model = t < np ? pickTruck[t] : (mine + t) % TruckPaints.MESH.length;
                 truckId[t] = TruckPaints.load(gl, model, false);
                 truckLoId[t] = TruckPaints.load(gl, model, true);
+                truckMidId[t] = TruckPaints.loadMid(gl, model);
                 truckData[t] = gl.meshData(truckId[t]);
                 for (int p = 0; p < PART_NAMES.length; p++) partIdx[t][p] = truckData[t].partIndex(PART_NAMES[p]);
             }
@@ -993,7 +995,10 @@ public final class RaceScene implements Scene {
         Mat4.multiply(mTruck, mB, mR);
         // a player's own viewport gets the detailed truck; scenery trucks and the other viewport get the lighter one
         int near = t < np ? vm & (np == 1 ? 1 : 1 << t) : 0;
-        if (near != 0) addTruckParts(t, truckId[t], spin, frontYaw, near);
+        if (near != 0) {
+            boolean light = GameView.quality == GameView.LOW || np == 2;
+            addTruckParts(t, light ? truckMidId[t] : truckId[t], spin, frontYaw, near);
+        }
         if ((vm & ~near) != 0) addTruckParts(t, truckLoId[t], spin, frontYaw, vm & ~near);
         // contact shadow under the truck, and the long one the low sun casts
         Mat4.translate(mT, x, 0.045f, z);

@@ -38,7 +38,8 @@ CUT = {
 WHEELS = {"FrontLeftWheel": "wheel-front-left", "FrontRightWheel": "wheel-front-right",
           "RearLeftWheel": "wheel-back-left", "RearRightWheel": "wheel-back-right"}
 TEX_SIZE = 1024
-LO_RATIO = 0.3
+MID_RATIO = 0.5    # the player's own truck on Low
+LO_RATIO = 0.14    # the other trucks
 
 
 def read(path):
@@ -125,7 +126,7 @@ def compact(pos, nor, uv, idx):
     return pos[used], nor[used], uv[used], inverse.astype(np.uint32)
 
 
-def simplify(pos, nor, uv, idx, ratio):
+def simplify(pos, nor, uv, idx, ratio, options=0, error=0.08):
     # call the C function directly with full argument types (the Python wrapper passes size_t values as 32-bit ints)
     fn = meshoptimizer.simplifier.lib.meshopt_simplifyWithAttributes
     u, f, z = ctypes.POINTER(ctypes.c_uint), ctypes.POINTER(ctypes.c_float), ctypes.c_size_t
@@ -137,7 +138,7 @@ def simplify(pos, nor, uv, idx, ratio):
     weights = np.array([0.5, 0.5, 0.5, 1.0, 1.0], np.float32)
     idx = np.ascontiguousarray(idx, np.uint32)
     n = fn(dest.ctypes.data_as(u), idx.ctypes.data_as(u), len(idx), p32.ctypes.data_as(f), len(p32), 12,
-           attrs.ctypes.data_as(f), 20, weights.ctypes.data_as(f), 5, None, int(len(idx) * ratio) // 3 * 3, 0.08, 0, None)
+           attrs.ctypes.data_as(f), 20, weights.ctypes.data_as(f), 5, None, int(len(idx) * ratio) // 3 * 3, error, options, None)
     return compact(pos, nor, uv, dest[:n])
 
 
@@ -192,7 +193,7 @@ def main():
             src = cut_wheels(src, name)
         allpos = np.concatenate([p[0] for p in src.values()])
         scale = length / (allpos[:, 2].max() - allpos[:, 2].min())
-        for suffix, ratio in (("", 1.0), ("-lo", LO_RATIO)):
+        for suffix, ratio in (("", 1.0), ("-mid", MID_RATIO), ("-lo", LO_RATIO)):
             parts = []
             # the old Kenney trucks had an "underside" part; keep the name with one empty triangle
             parts.append(("underside", (0, 0, 0), np.zeros((3, 3)), np.tile([0.0, 1.0, 0.0], (3, 1)),
@@ -205,7 +206,8 @@ def main():
                     centre = (pos.max(axis=0) + pos.min(axis=0)) / 2
                     pos = pos - centre
                 if ratio < 1:
-                    pos, nor, uv, idx = simplify(pos, nor, uv, idx, ratio)
+                    # the far copy may also join vertices across texture seams (option 32), which reaches fewer triangles
+                    pos, nor, uv, idx = simplify(pos, nor, uv, idx, ratio, 32 if suffix == "-lo" else 0, 0.5 if suffix == "-lo" else 0.08)
                 parts.append((part, tuple(centre), pos, nor, uv, idx))
             write_mesh(os.path.join(mesh_dir, "truck-%s%s.mesh" % (name, suffix)), parts)
             print("truck-%s%s: %d triangles" % (name, suffix, sum(len(p[5]) // 3 for p in parts)))

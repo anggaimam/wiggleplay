@@ -1,5 +1,7 @@
 package com.wiggleplay.app.gl;
 
+import com.wiggleplay.app.core.GameView;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -197,7 +199,7 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
     /** Static sunbeams, drawn last with additive blending, and their bounding spheres. */
     private GlMesh[] beams = new GlMesh[0];
     private float[] beamSpheres = new float[0];
-    private int roadTex, uRoad, uZenith, uWet, uMist, uMotion;
+    private int roadTex, uRoad, uZenith, uWet, uMist, uMotion, uRich;
     /** How wet the road is and how thick the mist, 0..1 (guarded by {@link #lock}). */
     private float wet, mist;
     /** Where each viewport's eye was a frame ago, and when: the motion blur follows the camera's speed. */
@@ -563,6 +565,8 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
             GLES20.glUniform2f(uMotion, detail ? mx : 0f, detail ? mz : 0f);
             GLES20.glUniform1f(uWet, detail ? wetNow : 0f);
             GLES20.glUniform1f(uMist, mistNow);
+            // one player on High gets the full road effects; Low and split screen get the light ones
+            GLES20.glUniform1f(uRich, GameView.quality != GameView.LOW && nv == 1 ? 1f : 0f);
 
             // the sky dome: unlit, no fog, no depth, centred on the eye, drawn before everything else
             if (!skyOff && skyMesh != null && skyMesh.isUploaded()) {
@@ -992,6 +996,7 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
         uWet = GLES20.glGetUniformLocation(p, "uWet");
         uMist = GLES20.glGetUniformLocation(p, "uMist");
         uMotion = GLES20.glGetUniformLocation(p, "uMotion");
+        uRich = GLES20.glGetUniformLocation(p, "uRich");
         GLES20.glUseProgram(p);
         GLES20.glEnableVertexAttribArray(aPos);
         GLES20.glEnableVertexAttribArray(aNormal);

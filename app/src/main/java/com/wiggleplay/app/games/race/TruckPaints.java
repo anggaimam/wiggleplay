@@ -24,7 +24,7 @@ public final class TruckPaints {
     private TruckPaints() { }
 
     /**
-     * Loads a truck model; every truck has a lighter copy for distance.
+     * Loads a truck model; every truck also has a half-detail copy ({@link #loadMid}) and a lighter one for distance.
      * @param gl the 3D view
      * @param truck the truck number, an index into {@link #MESH}
      * @param far true for the lighter copy
@@ -32,6 +32,16 @@ public final class TruckPaints {
      */
     public static int load(RaceGlView gl, int truck, boolean far) {
         return gl.loadTruck(MESH[truck] + (far ? "-lo" : ""), "race/tex/" + MESH[truck] + ".png", PAINT_REF[truck]);
+    }
+
+    /**
+     * The half-detail copy of a truck, for the player's own truck on the Low picture setting.
+     * @param gl the 3D view
+     * @param truck the truck number, an index into {@link #MESH}
+     * @return the mesh id
+     */
+    public static int loadMid(RaceGlView gl, int truck) {
+        return gl.loadTruck(MESH[truck] + "-mid", "race/tex/" + MESH[truck] + ".png", PAINT_REF[truck]);
     }
 
     /**

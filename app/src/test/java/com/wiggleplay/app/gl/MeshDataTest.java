@@ -137,21 +137,26 @@ public class MeshDataTest {
     @Test
     public void committedMeshesHaveTheExpectedTriangleCounts() throws IOException {
         near("truck-baja", 21643);
-        near("truck-baja-lo", 6907);
+        near("truck-baja-mid", 10817);
+        near("truck-baja-lo", 5984);
         near("truck-mud", 18717);
-        near("truck-mud-lo", 6222);
+        near("truck-mud-mid", 9356);
+        near("truck-mud-lo", 5198);
         near("truck-overland", 21723);
-        near("truck-overland-lo", 10650);
+        near("truck-overland-mid", 11828);
+        near("truck-overland-lo", 9674);
         near("truck-cargo", 19033);
-        near("truck-cargo-lo", 8441);
+        near("truck-cargo-mid", 9512);
+        near("truck-cargo-lo", 8146);
         near("truck-fixer", 19837);
-        near("truck-fixer-lo", 6311);
+        near("truck-fixer-mid", 9914);
+        near("truck-fixer-lo", 6035);
     }
 
     @Test
     public void everyTruckHasTheSixNamedPartsWithWheelsInTheirCorners() throws IOException {
-        String[] names = {"truck-baja", "truck-baja-lo", "truck-mud", "truck-mud-lo", "truck-overland", "truck-overland-lo",
-                "truck-cargo", "truck-cargo-lo", "truck-fixer", "truck-fixer-lo"};
+        String[] names = {"truck-baja", "truck-baja-mid", "truck-baja-lo", "truck-mud", "truck-mud-mid", "truck-mud-lo", "truck-overland", "truck-overland-mid", "truck-overland-lo",
+                "truck-cargo", "truck-cargo-mid", "truck-cargo-lo", "truck-fixer", "truck-fixer-mid", "truck-fixer-lo"};
         for (String n : names) {
             MeshData t = load(n);
             assertEquals(n, n.startsWith("truck-cargo") ? 8 : 6, t.parts.length);
