@@ -66,6 +66,9 @@ final class TruckShader {
             + "  float edge = 1.0 - nv;\n"
             + "  float fresnel = 0.07 + 0.75 * edge * edge * edge;\n"
             + "  col = mix(col, env, gloss * fresnel);\n"
+            // glass: the dark, very glossy, unpainted parts mirror much more of the sky and get a blue tint
+            + "  float glass = (1.0 - paintable) * step(0.65, gloss) * (1.0 - step(0.45, max(t.r, max(t.g, t.b))));\n"
+            + "  col = mix(col, env * 0.85 + vec3(0.02, 0.05, 0.10), glass * (0.3 + 0.5 * fresnel));\n"
             + "  float s = max(dot(r, -uSunDir), 0.0);\n"
             + "  s *= s; s *= s; s *= s; s *= s; s *= s;\n"
             + "  float strip = smoothstep(0.86, 1.0, sin(r.x * 5.0 + r.z * 2.0 + vGlide)) * smoothstep(0.1, 0.5, r.y);\n"

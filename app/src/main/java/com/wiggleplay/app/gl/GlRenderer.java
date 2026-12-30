@@ -199,7 +199,9 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
     /** Static sunbeams, drawn last with additive blending, and their bounding spheres. */
     private GlMesh[] beams = new GlMesh[0];
     private float[] beamSpheres = new float[0];
-    private int roadTex, uRoad, uZenith, uWet, uMist, uMotion, uRich;
+    private int roadTex, uRoad, uZenith, uWet, uMist, uMotion, uRich, uRefl, uInvSize;
+    /** The small off-screen picture the mirrored trucks are drawn into, half the surface size. */
+    private int reflFbo, reflTex, reflDepth, reflW, reflH;
     /** How wet the road is and how thick the mist, 0..1 (guarded by {@link #lock}). */
     private float wet, mist;
     /** Where each viewport's eye was a frame ago, and when: the motion blur follows the camera's speed. */
@@ -214,6 +216,7 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
     private float[] dist = new float[0];
     private final float[] proj = new float[16], view = new float[16], vp = new float[16];
     private final float[] mvp = new float[16], model = new float[16];
+    private final float[] mirrorEye = new float[3];
     private final Frustum frustum = new Frustum();
     private int cull = -1;
 
@@ -384,6 +387,7 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
         if (roadTex != 0) GLES20.glDeleteTextures(1, new int[] {roadTex}, 0);
         roadTex = 0;
         setWeather(0f, 0f);
+        releaseReflection();
         for (Integer t : truckTextures.values()) GLES20.glDeleteTextures(1, new int[] {t}, 0);
         truckTextures.clear();
         truckProgram.delete();
@@ -431,6 +435,11 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
         glowProgram.forget();
         for (GlMesh m : beams) if (m != null) m.invalidate();
         roadTex = 0;
+        reflFbo = 0;
+        reflTex = 0;
+        reflDepth = 0;
+        reflW = 0;
+        reflH = 0;
     }
 
     @Override
@@ -531,6 +540,56 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
 
         int tris = 0, draws = 0;
         int count = list.count();
+
+        // planar reflection first (switching off-screen targets in mid-frame is costly on this kind of graphics chip)
+        boolean reflect = detail && wetNow > 0f && truckProgram.id != 0 && ensureReflection();
+        if (reflect) {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, reflFbo);
+            GLES20.glClearColor(0f, 0f, 0f, 0f);
+            GLES20.glDepthMask(true);
+            GLES20.glScissor(0, 0, reflW, reflH);
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+            GLES20.glFrontFace(GLES20.GL_CW);      // mirroring turns every triangle round
+            // Low and split screen only reflect the closest trucks
+            float range = GameView.quality != GameView.LOW && nv == 1 ? 25f : 9f;
+            for (int v = 0; v < nv; v++) {
+                int vw = surfaceW / nv;
+                int vx = v * vw;
+                if (v == nv - 1) vw = surfaceW - vx;
+                GLES20.glViewport(vx / 2, 0, vw / 2, reflH);
+                GLES20.glScissor(vx / 2, 0, vw / 2, reflH);
+                float[] eye = snapEye[v];
+                Mat4.perspective(proj, snapFov[v], vw / (float) surfaceH, NEAR, FAR);
+                Mat4.lookAt(view, eye, snapTarget[v], UP);
+                Mat4.multiply(vp, proj, view);
+                for (int k = 4; k < 8; k++) vp[k] = -vp[k];   // the world mirrored in the road (y = 0)
+                mirrorEye[0] = eye[0];
+                mirrorEye[1] = -eye[1];
+                mirrorEye[2] = eye[2];
+                for (int i = 0; i < count; i++) {
+                    if ((list.viewportMask(i) & (1 << v)) == 0) continue;
+                    int id = list.meshId(i);
+                    if (id < 0 || id >= meshes.length) continue;
+                    GlMesh m = meshes[id];
+                    if (m == null || !m.isUploaded() || m.kind != GlMesh.TRUCK) continue;
+                    System.arraycopy(list.models(), list.modelOffset(i), model, 0, 16);
+                    float dx = model[12] - eye[0], dz = model[14] - eye[2];
+                    if (dx * dx + dz * dz > range * range) continue;
+                    tris += drawTruck(m, list.part(i), list.colorRgb(i), mirrorEye, fn, ff, sx, sy, sz, lsr, lsg, lsb, lgr, lgg,
+                            lgb, lur, lug, lub, sr, sg, sb, fr, fgr, fb);
+                    draws++;
+                }
+            }
+            GLES20.glFrontFace(GLES20.GL_CCW);
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+            GLES20.glUseProgram(program);
+        }
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE3);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, reflect ? reflTex : roadTex);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glUniform1i(uRefl, 3);
+        GLES20.glUniform2f(uInvSize, reflect ? 1f / surfaceW : 0f, reflect ? 1f / surfaceH : 0f);
+
         for (int v = 0; v < nv; v++) {
             int vw = surfaceW / nv;
             int vx = v * vw;
@@ -789,6 +848,55 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
         return shadowCount;
     }
 
+    /** Makes (or remakes after a size change) the reflection picture; false if the chip refuses it. */
+    private boolean ensureReflection() {
+        int w = surfaceW / 2, h = surfaceH / 2;
+        if (reflW == w && reflH == h) return reflFbo != 0;
+        releaseReflection();
+        reflW = w;
+        reflH = h;
+        int[] id = new int[1];
+        GLES20.glGenTextures(1, id, 0);
+        reflTex = id[0];
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, reflTex);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture);
+        GLES20.glGenRenderbuffers(1, id, 0);
+        reflDepth = id[0];
+        GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, reflDepth);
+        GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER, GLES20.GL_DEPTH_COMPONENT16, w, h);
+        GLES20.glGenFramebuffers(1, id, 0);
+        reflFbo = id[0];
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, reflFbo);
+        GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, reflTex, 0);
+        GLES20.glFramebufferRenderbuffer(GLES20.GL_FRAMEBUFFER, GLES20.GL_DEPTH_ATTACHMENT, GLES20.GL_RENDERBUFFER, reflDepth);
+        boolean ok = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE;
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        if (!ok) {
+            Log.e(TAG, "No reflection picture on this graphics chip");
+            releaseReflection();
+            reflW = w;
+            reflH = h;
+        }
+        return ok;
+    }
+
+    private void releaseReflection() {
+        if (reflFbo != 0) GLES20.glDeleteFramebuffers(1, new int[] {reflFbo}, 0);
+        if (reflTex != 0) GLES20.glDeleteTextures(1, new int[] {reflTex}, 0);
+        if (reflDepth != 0) GLES20.glDeleteRenderbuffers(1, new int[] {reflDepth}, 0);
+        reflFbo = 0;
+        reflTex = 0;
+        reflDepth = 0;
+        reflW = 0;
+        reflH = 0;
+    }
+
     /** The road surface picture on the graphics chip: repeating, with mipmaps. */
     private void ensureRoad() {
         if (roadTex != 0) return;
@@ -997,6 +1105,8 @@ public final class GlRenderer implements GLSurfaceView.Renderer {
         uMist = GLES20.glGetUniformLocation(p, "uMist");
         uMotion = GLES20.glGetUniformLocation(p, "uMotion");
         uRich = GLES20.glGetUniformLocation(p, "uRich");
+        uRefl = GLES20.glGetUniformLocation(p, "uRefl");
+        uInvSize = GLES20.glGetUniformLocation(p, "uInvSize");
         GLES20.glUseProgram(p);
         GLES20.glEnableVertexAttribArray(aPos);
         GLES20.glEnableVertexAttribArray(aNormal);

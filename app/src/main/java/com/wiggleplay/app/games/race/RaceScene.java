@@ -15,6 +15,7 @@ import com.wiggleplay.app.gl.PaletteSwatches;
 import com.wiggleplay.app.gl.ProcMesh;
 import com.wiggleplay.app.gl.RaceGlView;
 import com.wiggleplay.app.gl.SoftShadow;
+import com.wiggleplay.app.gl.Thruster;
 import com.wiggleplay.app.gl.RenderList;
 import com.wiggleplay.app.gl.StaticBatcher;
 import com.wiggleplay.app.games.common.Hud;
@@ -109,7 +110,9 @@ public final class RaceScene implements Scene {
     /** The same trucks with fewer triangles, for trucks farther from the camera. */
     private final int[] truckLoId = new int[4];
     private final int[] truckMidId = new int[4];
-    private int sunShadowId;
+    private int sunShadowId, nozzleId, glowId, flameId;
+    /** Where each truck's thrusters sit, measured from its body: z of the back end. */
+    private final float[] rearZ = new float[4];
     private float sunYaw, sunX, sunZ;
     private final int[][] partIdx = new int[4][8];
     private final MeshData[] truckData = new MeshData[4];
@@ -201,6 +204,9 @@ public final class RaceScene implements Scene {
         if (gl != null) {
             groundId = -1;
             shadowId = gl.addShadowMesh("truckShadow", SoftShadow.ellipse(1.05f, 1.8f, 1f));
+            nozzleId = gl.addMesh("thrusterNozzle", Thruster.nozzle());
+            glowId = gl.addMesh("thrusterGlow", Thruster.glow());
+            flameId = gl.addMesh("thrusterFlame", Thruster.flame());
             sunShadowId = gl.addShadowMesh("truckSunShadow", SoftShadow.ellipse(0.95f, 2.6f, 0.75f));
             dustId = gl.addMesh("dust", ProcMesh.disc(1f));
             for (int i = 0; i < 8; i++) dustPool[i * 4 + 2] = DUST_SECONDS;
@@ -219,6 +225,7 @@ public final class RaceScene implements Scene {
                 truckMidId[t] = TruckPaints.loadMid(gl, model);
                 truckLoId[t] = TruckPaints.load(gl, model, true);
                 truckData[t] = gl.meshData(truckMidId[t]);
+                rearZ[t] = rearOf(truckData[t]);
                 for (int p = 0; p < PART_NAMES.length; p++) partIdx[t][p] = truckData[t].partIndex(PART_NAMES[p]);
             }
             // T-29: the theme decides sky, fog, sun, ground, road colours, ground patches and the backdrop rings
@@ -995,6 +1002,7 @@ public final class RaceScene implements Scene {
         int near = t < np ? vm & (np == 1 ? 1 : 1 << t) : 0;
         if (near != 0) addTruckParts(t, truckMidId[t], spin, frontYaw, near);
         if ((vm & ~near) != 0) addTruckParts(t, truckLoId[t], spin, frontYaw, vm & ~near);
+        if (t < np) addThrusters(logic.boosting(t), rearZ[t], spin, vm);   // only the players have rockets
         // contact shadow under the truck, and the long one the low sun casts
         Mat4.translate(mT, x, 0.045f, z);
         Mat4.rotY(mR, yaw);
@@ -1004,6 +1012,33 @@ public final class RaceScene implements Scene {
         Mat4.rotY(mR, sunYaw);
         Mat4.multiply(mA, mT, mR);
         list.add(sunShadowId, 0, mA, 0, false, vm);
+    }
+
+    /** The back end of a truck's body. */
+    private static float rearOf(MeshData md) {
+        MeshData.Part body = md.parts[md.partIndex("body")];
+        float z = 0f;
+        for (int i = 0; i < body.vertexCount; i++) z = Math.min(z, body.vertices[i * 8 + 2]);
+        return z + body.translation[2];
+    }
+
+    /** Two thrusters on the back of the truck in {@code mTruck}; they burn and flicker while it boosts. */
+    private void addThrusters(boolean boosting, float back, float spin, int vm) {
+        for (int side = -1; side <= 1; side += 2) {
+            Mat4.translate(mA, side * 0.32f, 0.62f, back + 0.16f);
+            Mat4.multiply(mB, mTruck, mA);
+            list.add(nozzleId, 0, mB, 0xFF3A3F47, true, vm);
+            list.add(glowId, 0, mB, boosting ? 0xFFFFD27A : 0xFF5C2E1C, true, vm);
+            if (boosting) {
+                float flicker = 0.85f + 0.2f * (float) Math.sin(spin * 7f + side);
+                // stretch the flame about its mouth, 0.27 behind the origin
+                for (int k = 0; k < 3; k++) {
+                    mB[12 + k] += mB[8 + k] * -0.27f * (1f - flicker);
+                    mB[8 + k] *= flicker;
+                }
+                list.add(flameId, 0, mB, 0xC0FF9A30, true, vm);
+            }
+        }
     }
 
     private void addTruckParts(int t, int mesh, float spin, float frontYaw, int vm) {
